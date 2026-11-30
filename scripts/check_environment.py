@@ -1,6 +1,5 @@
 from pathlib import Path
 import argparse
-import sqlite3
 
 import django
 import numpy as np
@@ -62,6 +61,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='检查本机的中文检索和录音转写。')
     parser.add_argument('--audio', type=Path, default=ROOT / 'samples' / 'sample-zh.wav')
     args = parser.parse_args()
-    print(f'Django {django.get_version()} / SQLite {sqlite3.sqlite_version}')
+    print(f'Django {django.get_version()}（此脚本仅验证 AI 模型）')
     check_search()
     check_transcription(args.audio)

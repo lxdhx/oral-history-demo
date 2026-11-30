@@ -1,0 +1,59 @@
+{% load static %}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="社区口述史录音馆，用声音保存街巷、生活与地方记忆。">
+  <title>街巷留声 · 社区口述史录音馆</title>
+  <link rel="icon" href="{% static 'archive/mark.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'archive/home.css' %}">
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="{% url 'home' %}">
+      <img src="{% static 'archive/mark.svg' %}" width="44" height="44" alt="">
+      <span><strong>街巷留声</strong><small>社区口述史录音馆</small></span>
+    </a>
+    <nav aria-label="主导航">
+      <a href="#listen">声音样本</a>
+      <a href="#about">关于录音馆</a>
+      <a class="admin-link" href="{% url 'admin:index' %}">管理登录 <span aria-hidden="true">↗</span></a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="wrap">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span> 社区声音档案 <span class="divider" aria-hidden="true"></span> 01 / 试音篇</p>
+      <h1 id="hero-title">从一段声音，<br>认识<span>一条老街</span>。</h1>
+      <p class="intro">粮站、街角的书店、河边的节庆。听居民讲述从前的日常，把那些容易被忘记的地方故事留下来。</p>
+      <a class="primary" href="#listen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14a1 1 0 0 1 1-1h2v6H5a1 1 0 0 1-1-1v-4Zm16 0a1 1 0 0 0-1-1h-2v6h2a1 1 0 0 0 1-1v-4Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>试听一段录音 <span aria-hidden="true">↓</span></a>
+    </div>
+    <figure class="visual">
+      <img src="{% static 'archive/neighborhood.svg' %}" width="650" height="432" alt="旧式街屋与石板路组成的东街插画">
+      <figcaption><span><span class="dot" aria-hidden="true"></span> 街巷留声 · 声音档案</span><span>插画 / 东街一角</span></figcaption>
+    </figure>
+  </section>
+  <section id="listen" class="listen" aria-labelledby="listen-title">
+    <div class="section-heading"><div><p class="eyebrow">01 / 声音样本</p><h2 id="listen-title">先听一段老街记忆</h2></div><p>约 11 秒 · 普通话</p></div>
+    <article class="sample">
+      <div class="sample-cover" aria-hidden="true"><span>街巷留声</span>
+        <svg viewBox="0 0 100 44" fill="none"><path d="M5 22h6m6-6v12m7-16v20m7-27v34m7-23v12m7-19v26m7-34v42m7-30v18m7-12v6m7-19v32m7-25v18m7-14v10m6-5h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>样本 01</span>
+      </div>
+      <div class="sample-body">
+        <p class="tag">合成样音 · 演示素材</p><h3>东街的粮站</h3>
+        <p>“那时候，大家拿着粮票去粮站领米。”</p>
+        <audio controls preload="metadata" aria-label="播放东街的粮站" src="{% url 'demo_audio' %}"><a href="{% url 'demo_audio' %}">打开示例音频</a></audio>
+      </div>
+    </article>
+  </section>
+  <section id="about" class="about" aria-labelledby="about-title">
+    <div><p class="eyebrow">02 / 关于录音馆</p><h2 id="about-title">让社区记忆被听见</h2></div>
+    <p>录音馆关注街巷变迁、邻里生活与地方习俗。目前可以试听合成样音。后续将收录经授权的访谈，让你按主题浏览、按意思找到一段原话，并跳到录音中对应的位置。</p>
+  </section>
+</main>
+<footer><div class="wrap footer-row"><span>街巷留声 · 社区口述史录音馆</span><a href="#main">回到顶部 ↑</a></div></footer>
+</body>
+</html>
