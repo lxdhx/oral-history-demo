@@ -52,6 +52,8 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 
 ## 4. 检查连接、建表并启动
 
+登录后台后进入管理控制台，可按账号权限管理用户和权限组，并查看本人的近期操作。本次界面更新无需重装依赖或迁移数据库。
+
 迁移后的表名和用途见 [MySQL 数据表](DATABASE.md)。
 
 ~~~powershell
@@ -63,6 +65,8 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 ~~~
 
 每条命令成功后再执行下一条。showmigrations 中内置应用的迁移应标为 [X]。首次使用才运行 createsuperuser，自设网站管理员用户名和密码。打开 [访客首页](http://127.0.0.1:8000/) 或 [管理后台](http://127.0.0.1:8000/admin/)。如旧预览还在运行，停止旧进程再启动新版；仅首页、后台和样音试听不需要 AI 模型。
+
+完成首次配置和迁移后，日常可以在资源管理器中双击项目根目录的 start.bat。它先检查 MySQL 连接，再启动本地网站并显示地址。使用期间保持窗口开着。双击 stop.bat 或按 Ctrl+C 可以停止网站。stop.bat 只关闭同一项目目录中由新版 start.bat 启动的网站；旧版或手动启动的服务要在原窗口按 Ctrl+C。修改代码后，重新启动网站即可载入改动。若端口 8000 已被占用，请先关闭之前启动的网站。
 
 ## 5. 模型与 AI 自检
 

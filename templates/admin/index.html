@@ -1,0 +1,93 @@
+{% extends "admin/base_site.html" %}
+{% load static log %}
+
+{% block title %}管理控制台 · 街巷留声{% endblock %}
+{% block bodyclass %}{{ block.super }} archive-dashboard{% endblock %}
+{% block dark-mode-vars %}{% endblock %}
+{% block extrastyle %}<link rel="stylesheet" href="{% static 'archive/admin-dashboard.css' %}">{% endblock %}
+{% block extrahead %}<link rel="icon" href="{% static 'archive/mark.svg' %}" type="image/svg+xml">{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block header %}
+<header class="console-header">
+  <div class="console-wrap console-top">
+    <a class="console-brand" href="{% url 'admin:index' %}">
+      <img src="{% static 'archive/mark.svg' %}" width="42" height="42" alt="">
+      <span><strong>街巷留声</strong><small>社区口述史录音馆</small></span>
+    </a>
+    <nav class="console-tools" aria-label="账号菜单">
+      <a href="{% url 'home' %}">返回录音馆 <span aria-hidden="true">↗</span></a>
+      {% if user.has_usable_password %}<a href="{% url 'admin:password_change' %}">修改密码</a>{% endif %}
+      <form method="post" action="{% url 'admin:logout' %}">
+        {% csrf_token %}<button type="submit">退出登录</button>
+      </form>
+    </nav>
+  </div>
+</header>
+{% endblock %}
+
+{% block content %}
+<div class="console-wrap">
+  <section class="console-intro" aria-labelledby="console-title">
+    <div>
+      <p class="console-kicker">社区口述史录音馆 / 后台</p>
+      <h1 id="console-title">管理控制台</h1>
+      <p>在这里管理后台账号与权限，查看你最近的操作。</p>
+    </div>
+    <div class="console-account"><span>当前账号</span><strong>{{ user.get_username }}</strong></div>
+  </section>
+
+  <div class="console-grid">
+    <section aria-labelledby="tools-title">
+      <h2 id="tools-title" class="console-heading">账号与权限</h2>
+      <div class="console-cards">
+        {% if perms.auth.view_user or perms.auth.change_user or perms.auth.add_user %}
+        <article class="console-card">
+          <span class="console-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/></svg></span>
+          <h3>用户管理</h3>
+          <p>查看和管理后台账号，例如停用账号、分配权限组，或设置谁可以登录后台。</p>
+          <div class="console-actions">
+            {% if perms.auth.view_user or perms.auth.change_user %}<a href="{% url 'admin:auth_user_changelist' %}">查看用户 <span aria-hidden="true">→</span></a>{% endif %}
+            {% if perms.auth.add_user %}<a href="{% url 'admin:auth_user_add' %}">新增用户</a>{% endif %}
+          </div>
+        </article>
+        {% endif %}
+        {% if perms.auth.view_group or perms.auth.change_group or perms.auth.add_group %}
+        <article class="console-card">
+          <span class="console-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <h3>权限组</h3>
+          <p>把一组权限分配给多个账号，适合让同一岗位的人员拥有相同权限。</p>
+          <div class="console-actions">
+            {% if perms.auth.view_group or perms.auth.change_group %}<a href="{% url 'admin:auth_group_changelist' %}">查看权限组 <span aria-hidden="true">→</span></a>{% endif %}
+            {% if perms.auth.add_group %}<a href="{% url 'admin:auth_group_add' %}">新增权限组</a>{% endif %}
+          </div>
+        </article>
+        {% endif %}
+        {% if not perms.auth.view_user and not perms.auth.change_user and not perms.auth.add_user and not perms.auth.view_group and not perms.auth.change_group and not perms.auth.add_group %}
+          <p class="console-card">当前账号没有用户或权限组的管理权限。</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section aria-labelledby="activity-title">
+      <h2 id="activity-title" class="console-heading">我的近期操作</h2>
+      <div class="console-card console-activity">
+        <p>显示当前账号在后台最近的新增、修改和删除记录。</p>
+        {% get_admin_log 10 as entries for_user user %}
+        {% if entries %}
+        <ul>
+          {% for entry in entries %}
+          <li>
+            <strong>{{ entry.object_repr }}</strong>
+            <small>{% if entry.is_addition %}新增{% elif entry.is_change %}修改{% elif entry.is_deletion %}删除{% endif %} · {{ entry.action_time|date:'Y-m-d H:i' }}</small>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}<p class="console-empty">暂无操作记录</p>{% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

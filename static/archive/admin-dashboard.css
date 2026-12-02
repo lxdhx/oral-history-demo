@@ -1,0 +1,52 @@
+body.archive-dashboard {
+  color-scheme: light;
+  color: #24372e;
+  background: #f7f3e9;
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+}
+.archive-dashboard :is(a, button):focus-visible { outline: 2px solid #91452f; outline-offset: 4px; }
+.console-wrap { width: min(1120px, calc(100% - 64px)); margin-inline: auto; }
+.console-header { border-bottom: 1px solid #d8d4c6; }
+.console-top, .console-tools, .console-brand { display: flex; align-items: center; }
+.console-top { justify-content: space-between; min-height: 76px; gap: 16px; }
+.console-brand { gap: 11px; }
+.console-brand strong, .console-brand small { display: block; white-space: nowrap; }
+.console-brand strong { color: #244237; font-size: 18px; letter-spacing: .1em; }
+.console-brand small { margin-top: 2px; color: #536059; font-size: 11px; }
+.console-tools { gap: 18px; flex-wrap: wrap; }
+.console-tools form { margin: 0; }
+.console-tools a, .console-actions a { color: #244237; }
+.console-tools a:hover, .console-actions a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.console-tools button { padding: 7px 12px; border: 1px solid #aeb8a8; border-radius: 100px; color: #244237; background: transparent; cursor: pointer; }
+.console-tools button:hover { background: #e9ebe1; }
+.archive-dashboard #content { padding: 32px 0 50px; }
+.console-intro { display: flex; align-items: end; justify-content: space-between; gap: 22px; padding: 24px clamp(20px, 4vw, 34px); border: 1px solid #ded8c7; border-radius: 14px; background: #efe9da; }
+.console-intro h1 { margin: 4px 0 8px; color: #24372e; font: 700 clamp(30px, 5vw, 44px)/1.2 SimSun, "Songti SC", serif; }
+.console-intro p, .console-card p { margin: 0; color: #536059; line-height: 1.65; }
+.console-intro .console-kicker { color: #91452f; font-size: 12px; font-weight: 700; letter-spacing: .1em; }
+.console-account { min-width: 115px; max-width: 240px; overflow-wrap: anywhere; padding: 9px 14px; border-radius: 8px; background: #244237; color: #fffaf0; }
+.console-account span, .console-account strong { display: block; }
+.console-account span { font-size: 11px; color: #e6dcc6; }
+.console-account strong { margin-top: 3px; }
+.console-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 22px; margin-top: 26px; }
+.console-heading { margin: 0 0 12px; color: #24372e; font-size: 17px; }
+.console-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.console-card { display: flex; flex-direction: column; align-items: start; gap: 10px; padding: 18px; margin: 0; border: 1px solid #d8d4c6; border-radius: 12px; background: #fcfaf4; }
+.console-card h3 { margin: 0; color: #24372e; font-size: 17px; }
+.console-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: #e7ebe1; color: #244237; }
+.console-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.console-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: auto; padding-top: 6px; font-weight: 600; }
+.console-activity ul { width: 100%; margin: 0; padding: 0; }
+.console-activity li { list-style: none; padding: 8px 0; border-top: 1px solid #d8d4c6; overflow-wrap: anywhere; }
+.console-activity small { display: block; color: #536059; }
+.console-activity .console-empty { width: 100%; padding: 10px 12px; border-radius: 6px; background: #f2eee3; }
+@media (max-width: 760px) {
+  .console-wrap { width: calc(100% - 32px); }
+  .console-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 500px) {
+  .console-top { align-items: start; flex-direction: column; padding-block: 12px; }
+  .archive-dashboard #content { padding-top: 18px; }
+  .console-intro { align-items: start; flex-direction: column; gap: 14px; }
+  .console-cards { grid-template-columns: 1fr; }
+}

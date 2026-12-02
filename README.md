@@ -4,6 +4,8 @@
 
 ## 配置与启动
 
+已配置好环境后，在资源管理器中双击项目根目录的 start.bat 即可启动。窗口会显示首页和后台地址，使用时保持窗口开着。关闭网站时双击 stop.bat；MySQL 会继续运行。
+
 项目使用 Windows、64 位 Python 3.10、Django 5.2 和 MySQL 8.4。首次配置或换电脑，请从 [配置指南](docs/SETUP.md) 开始：安装依赖 → 建库和项目账号 → 按 [.env.example](.env.example) 创建本机配置 → 验证连接并迁移 → 启动。依赖版本见 [requirements.txt](requirements.txt)，本地密码保存在 Git 忽略的 .env。确认迁移成功后，从项目根目录运行：
 
 ~~~powershell
@@ -26,6 +28,8 @@
 默认使用 samples/sample-zh.wav，可用 --audio "你的录音.wav" 指定其他录音。样音测试只验证模型能运行，不能代表真实访谈的识别准确率。
 
 ## 文件入口
+
+- 后台首页：templates/admin/index.html，样式：static/archive/admin-dashboard.css。
 
 - [MySQL 数据表](docs/DATABASE.md)：当前已建表、用途和检查命令。
 
