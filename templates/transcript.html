@@ -1,0 +1,18 @@
+{% extends "archive_base.html" %}
+{% block title %}样音原稿 · 街巷留声{% endblock %}
+{% block main_class %}wrap detail{% endblock %}
+{% block content %}
+  <a class="back-link" href="{% url 'home' %}">← 返回首页</a>
+  <div class="detail-heading">
+    <p class="eyebrow">文字原稿 / 01</p>
+    <h1>读样音原稿</h1>
+    <p class="intro">这里是《东街的粮站》合成样音使用的完整文字。</p>
+  </div>
+  <article class="transcript" aria-labelledby="sample-title">
+    <h2 id="sample-title">东街的粮站</h2>
+    <blockquote>我小时候住在东街。那时候，大家拿着粮票去粮站领米。后来，粮站改成了一家书店。</blockquote>
+  </article>
+  <div class="detail-actions">
+    <a class="primary" href="{% url 'listen' %}">试听这段录音 <span aria-hidden="true">→</span></a>
+  </div>
+{% endblock %}

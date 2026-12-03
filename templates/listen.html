@@ -1,0 +1,24 @@
+{% extends "archive_base.html" %}
+{% block title %}听录音 · 街巷留声{% endblock %}
+{% block main_class %}wrap detail{% endblock %}
+{% block content %}
+  <a class="back-link" href="{% url 'home' %}">← 返回首页</a>
+  <div class="detail-heading">
+    <p class="eyebrow">声音样本 / 01</p>
+    <h1>听录音</h1>
+    <p class="intro">听一听东街粮站的故事。约 11 秒 · 普通话</p>
+  </div>
+  <article class="sample">
+    <div class="sample-cover" aria-hidden="true"><span>街巷留声</span>
+      <svg viewBox="0 0 100 44" fill="none"><path d="M5 22h6m6-6v12m7-16v20m7-27v34m7-23v12m7-19v26m7-34v42m7-30v18m7-12v6m7-19v32m7-25v18m7-14v10m6-5h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>样本 01</span>
+    </div>
+    <div class="sample-body">
+      <p class="tag">合成样音 · 演示素材</p><h2>东街的粮站</h2>
+      <p>“那时候，大家拿着粮票去粮站领米。”</p>
+      <audio controls preload="metadata" aria-label="播放东街的粮站" src="{% url 'demo_audio' %}"><a href="{% url 'demo_audio' %}">打开示例音频</a></audio>
+    </div>
+  </article>
+  <div class="detail-actions">
+    <a class="primary" href="{% url 'transcript' %}">阅读样音原稿 <span aria-hidden="true">→</span></a>
+  </div>
+{% endblock %}

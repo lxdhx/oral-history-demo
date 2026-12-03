@@ -1,6 +1,6 @@
 # 街巷留声 · 社区口述史录音馆
 
-访客无需登录即可打开首页并试听普通话合成样音。管理员可登录 Django 后台。录音上传、校对、审核和网页搜索尚未接入；可用自检脚本单独验证语音转写和语义检索。
+首页介绍录音馆，并链接到独立的[试听页](http://127.0.0.1:8000/listen/)、[原稿页](http://127.0.0.1:8000/transcript/)和[管理后台](http://127.0.0.1:8000/admin/)。访客无需登录即可试听和阅读；管理后台需要登录。录音上传、校对、审核和网页搜索尚未接入；可用自检脚本单独验证语音转写和语义检索。
 
 ## 配置与启动
 
@@ -34,7 +34,8 @@
 - [MySQL 数据表](docs/DATABASE.md)：当前已建表、用途和检查命令。
 
 - config/settings.py：Django 数据库、模板与静态资源配置。
-- templates/home.html、templates/admin/login.html：访客首页和管理登录页。
+- templates/home.html、templates/listen.html、templates/transcript.html：公开首页、试听页和原稿页，共用 templates/archive_base.html。
+- templates/admin/login.html：管理登录页。
 - static/archive/、samples/：页面资源与合成样音。
 - [更新记录](docs/CHANGELOG.md)：各版本的改动。
 
