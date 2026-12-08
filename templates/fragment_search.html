@@ -1,0 +1,43 @@
+{% extends "archive_base.html" %}
+{% block title %}找录音片段 · 街巷留声{% endblock %}
+{% block main_class %}wrap detail{% endblock %}
+{% block content %}
+  <a class="back-link" href="{% url 'home' %}">← 返回首页</a>
+  <div class="detail-heading">
+    <p class="eyebrow">样音搜索 / 试用</p>
+    <h1>找录音片段</h1>
+    <p class="intro">用自己的话描述想听的内容。找到相关片段后，可以看原文、查看它在原录音里的时间，并直接播放这一段。</p>
+  </div>
+  <form class="fragment-form" action="{% url 'fragment_search' %}" method="get">
+    <div class="search-scope">
+      {{ form.recording.label_tag }}{{ form.recording }}{{ form.recording.errors }}
+    </div>
+    {{ form.q.label_tag }}
+    <div class="fragment-input">{{ form.q }}<button class="primary" type="submit">查找片段</button></div>
+    {{ form.q.errors }}
+  </form>
+  <p class="search-examples">试试：
+    {% for example in examples %}<a href="{% querystring q=example %}">{{ example }}</a>{% endfor %}
+  </p>
+  {% if searched %}
+  <section class="fragment-results" aria-labelledby="results-title">
+    <h2 id="results-title">搜索结果</h2>
+    {% for match in matches %}
+    <article class="fragment-card">
+      <p class="eyebrow">{{ match.recording.title }} · 原录音 {{ match.fragment.time_label }}</p>
+      <p class="fragment-text">{{ match.fragment.text }}</p>
+      {% url 'fragment_audio' match.recording.id match.fragment.id as clip_url %}
+      <audio controls preload="none" aria-label="播放{{ match.recording.title }}中 {{ match.fragment.time_label }} 开始的片段" src="{{ clip_url }}">
+        <a href="{{ clip_url }}">打开这段录音</a>
+      </audio>
+      <a class="story-link" href="{% url 'transcript' %}?recording={{ match.recording.id }}#part-{{ match.fragment.id }}">在原稿中查看</a>
+    </article>
+    {% empty %}
+    <p class="result-note">当前搜索范围内没找到相关片段。可以换个说法，或者选择「全部录音」再搜。</p>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% if selected %}
+  <p class="result-note">已选《{{ selected.title }}》。<a class="story-link" href="{% url 'listen' %}?recording={{ selected.id }}">听完整录音</a></p>
+  {% endif %}
+{% endblock %}

@@ -4,7 +4,7 @@
 
 ## 1. 准备项目和运行环境
 
-从 GitHub 私有仓库下载包含本配置指南的版本（需要仓库访问权限），解压或克隆到任意目录，再进入含 manage.py 的那一级。新环境需要能访问 PyPI；AI 自检另外需要模型文件。请先从官网下载并安装 [Python 3.10 64 位](https://www.python.org/downloads/release/python-31011/) 和 [MySQL Community Server 8.4](https://dev.mysql.com/downloads/mysql/)，在安装 MySQL 时记好有建库权限的账号及密码。Workbench 可选。
+从 GitHub 私有仓库下载包含本配置指南的版本（需要仓库访问权限），解压或克隆到任意目录，再进入含 manage.py 的那一级。新环境需要能访问 PyPI；录音工具和 AI 自检另外需要模型文件。请先从官网下载并安装 [Python 3.10 64 位](https://www.python.org/downloads/release/python-31011/) 和 [MySQL Community Server 8.4](https://dev.mysql.com/downloads/mysql/)，在安装 MySQL 时记好有建库权限的账号及密码。Workbench 可选。
 
 本项目使用 64 位 Python 3.10、Django 5.2 和 MySQL Community Server 8.4。MySQL Workbench 是客户端，不能代替 MySQL Server。不要复制旧电脑的 .venv；用 Python 3.10 重建。
 
@@ -64,13 +64,21 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 ./.venv/Scripts/python.exe manage.py runserver 127.0.0.1:8000
 ~~~
 
-每条命令成功后再执行下一条。showmigrations 中内置应用的迁移应标为 [X]。首次使用才运行 createsuperuser，自设网站管理员用户名和密码。打开 [访客首页](http://127.0.0.1:8000/) 或 [管理后台](http://127.0.0.1:8000/admin/)。如旧预览还在运行，停止旧进程再启动新版；仅首页、后台和样音试听不需要 AI 模型。
+每条命令成功后再执行下一条。showmigrations 中内置应用的迁移应标为 [X]。首次使用才运行 createsuperuser，自设网站管理员用户名和密码。打开 [访客首页](http://127.0.0.1:8000/) 或 [管理后台](http://127.0.0.1:8000/admin/)。如旧预览还在运行，停止旧进程再启动新版；首页、后台和街巷回忆不需要 AI 模型。
 
-完成首次配置和迁移后，日常可以在资源管理器中双击项目根目录的 start.bat。它先检查 MySQL 连接，再启动本地网站并显示地址。使用期间保持窗口开着。双击 stop.bat 或按 Ctrl+C 可以停止网站。stop.bat 只关闭同一项目目录中由新版 start.bat 启动的网站；旧版或手动启动的服务要在原窗口按 Ctrl+C。修改代码后，先停止旧服务，再从新版项目根目录双击 start.bat。用窗口显示的首页地址打开；若仍看到旧样式，按 Ctrl+F5 刷新。新版首页的试听和原稿入口分别跳转到 /listen/ 和 /transcript/。若端口 8000 已被占用，请先关闭之前启动的网站。
+完成首次配置和迁移后，日常双击项目根目录的 start.bat。脚本先检查 MySQL，再把网站启动到后台。启动成功后窗口会自动退出，仍可打开 [访客首页](http://127.0.0.1:8000/)。启动失败时窗口会保留提示；后台服务的输出和报错可在项目根目录的 local-server.log 查看。
+
+在 [片段搜索页](http://127.0.0.1:8000/search/) 选《桥头的早市》，输入「几点开始摆摊？」可以检查原文、时间和片段播放器是否正常。试听、原稿和定位共用 `samples/catalog.json` 和目录内随项目提供的 WAV，不需要额外建表或安装语音合成工具。
+
+要停站时双击 stop.bat。它只停止由本项目启动脚本开启的服务，不影响 MySQL。通过前面的 runserver 命令手动启动的服务，要在原窗口按 Ctrl+C 停止。若端口 8000 被旧服务占用，请先停止旧服务。改代码后可以先双击 stop.bat，再双击 start.bat；浏览器仍显示旧样式时按 Ctrl+F5 刷新。
 
 ## 5. 模型与 AI 自检
 
-需要验证转写和语义检索时，按 [README 的模型文件清单](../README.md#ai-模型) 准备 models/。运行：
+使用 [录音工具](http://127.0.0.1:8000/tools/) 前，按 [README 的模型文件清单](../README.md#ai-模型) 准备 `models/` 下的 faster-whisper 和 BGE 两套模型。服务不联网下载模型。首次试用可上传项目自带的 `samples/morning-market.wav`，转写完成后输入「早市几点出摊？」并播放结果。
+
+录音工具用 Django 已有的会话表关联当前浏览器和录音，无需新增迁移。上传的音频与转写、检索数据保存在项目的 `media/recording-tools/`，不会进入 Git，也不会加入 `samples/catalog.json`。结果在 24 小时后不可访问；过期文件在下一次通过文件表单校验的上传时清理。用户也可用工具页的「清除我的录音和转写稿」删除当前结果。
+
+如需单独验证两个模型是否正常，运行：
 
 ~~~powershell
 ./.venv/Scripts/python.exe -X utf8 scripts/check_environment.py

@@ -15,13 +15,15 @@ if errorlevel 1 (
     goto :failed
 )
 
-echo.
+"%PYTHON%" scripts\local_server.py launch
+if errorlevel 1 (
+    echo If port 8000 is in use, close the old server and try again.
+    goto :failed
+)
+
 echo Home:  http://127.0.0.1:8000/
 echo Admin: http://127.0.0.1:8000/admin/
-echo Keep this window open. Use stop.bat or press Ctrl+C to stop.
-echo.
-"%PYTHON%" scripts\local_server.py
-if errorlevel 1 goto :failed
+echo You can close this window. Use stop.bat to stop the website.
 popd
 exit /b 0
 

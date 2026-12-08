@@ -6,7 +6,7 @@
   <meta name="description" content="社区口述史录音馆，用声音保存街巷、生活与地方记忆。">
   <title>{% block title %}街巷留声 · 社区口述史录音馆{% endblock %}</title>
   <link rel="icon" href="{% static 'archive/mark.svg' %}" type="image/svg+xml">
-  <link rel="stylesheet" href="{% static 'archive/home.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'archive/home.css' %}?v=7">
 </head>
 <body>
 <a class="skip" href="#main">跳到主要内容</a>
@@ -19,7 +19,7 @@
     <nav aria-label="主导航">
       <a href="{% url 'home' %}#features">功能入口</a>
       <a href="{% url 'listen' %}"{% if request.resolver_match.url_name == 'listen' %} aria-current="page"{% endif %}>听录音</a>
-      <a href="{% url 'transcript' %}"{% if request.resolver_match.url_name == 'transcript' %} aria-current="page"{% endif %}>读原稿</a>
+      <a href="{% url 'recording_tool' %}"{% if request.resolver_match.url_name == 'recording_tool' %} aria-current="page"{% endif %}>录音工具</a>
       <a href="{% url 'home' %}#about">关于录音馆</a>
       <a class="admin-link" href="{% url 'admin:index' %}">管理登录 <span aria-hidden="true">↗</span></a>
     </nav>

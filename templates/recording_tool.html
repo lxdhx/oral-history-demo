@@ -1,0 +1,67 @@
+{% extends "archive_base.html" %}
+{% block title %}录音工具 · 街巷留声{% endblock %}
+{% block main_class %}wrap detail{% endblock %}
+{% block content %}
+  <a class="back-link" href="{% url 'home' %}">← 返回首页</a>
+  <div class="detail-heading">
+    <p class="eyebrow">录音工具 / 试用</p>
+    <h1>给自己的录音找片段</h1>
+    <p class="intro">上传一段中文录音，自动生成带时间的转写稿。用自己的话提问，就能找到可能相关的片段。</p>
+  </div>
+  {% if error %}<p class="tool-error" role="alert">{{ error }}</p>{% endif %}
+  <form class="fragment-form fragment-card" method="post" enctype="multipart/form-data" aria-describedby="upload-help">
+    {% csrf_token %}
+    {{ form.audio.label_tag }}
+    {{ form.audio }}
+    {{ form.audio.errors }}
+    <p id="upload-help" class="result-note">支持 16 位 PCM WAV，最长 5 分钟、最大 30 MB。上传后请等页面返回结果。当前浏览器只保留一段录音，换录音成功后会替换旧记录。</p>
+    <button class="primary tool-button" name="action" value="upload">上传并转写</button>
+  </form>
+  {% if token %}
+  <section class="fragment-results" aria-labelledby="uploaded-title">
+    <p class="eyebrow">当前录音</p>
+    <h2 class="upload-title" id="uploaded-title">{{ title }}</h2>
+    <audio class="tool-player" controls preload="none" aria-label="播放完整录音" src="{% url 'tool_audio' token %}"></audio>
+    <form class="fragment-form tool-search" method="post">
+      {% csrf_token %}
+      <label for="tool-question">想找录音里的哪一段？</label>
+      <div class="fragment-input">
+        <input id="tool-question" name="q" value="{{ question }}" maxlength="100" required placeholder="例如：什么时候开始摆摊？">
+        <button type="submit" class="primary" name="action" value="search">查找片段</button>
+      </div>
+    </form>
+    {% if results != None %}
+    <div class="fragment-results">
+      <h3>搜索结果</h3>
+      {% for part in results %}
+      <article class="fragment-card">
+        <p class="eyebrow">原录音 {{ part.time_label }}</p>
+        <p class="fragment-text">{{ part.text }}</p>
+        <audio controls preload="none" aria-label="播放 {{ part.time_label }} 开始的片段" src="{% url 'tool_clip' token part.index %}"></audio>
+        <a class="story-link" href="#part-{{ part.index }}">在转写稿中查看</a>
+      </article>
+      {% empty %}
+      <p class="result-note">没找到足够相关的片段。可以换个说法，或者从下方带时间的转写稿里找。</p>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+  <section class="transcript tool-transcript" aria-labelledby="tool-transcript-title">
+    <h2 id="tool-transcript-title">完整转写稿</h2>
+    <p class="result-note">文字由模型自动识别，可能有错字。点击时间可打开对应音频片段。</p>
+    <ol class="transcript-parts">
+      {% for part in transcript %}
+      <li id="part-{{ part.index }}">
+        <a class="time-label tool-time" href="{% url 'tool_clip' token part.index %}" aria-label="打开 {{ part.time_label }} 开始的音频片段">{{ part.time_label }}</a>
+        <p>{{ part.text }}</p>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  <form class="tool-clear" method="post">
+    {% csrf_token %}
+    <button class="tool-remove" name="action" value="clear">清除我的录音和转写稿</button>
+  </form>
+  {% endif %}
+  <p class="result-note">录音在本机处理，仅当前浏览器会话可查看。结果 24 小时后失效，也可以随时手动清除。</p>
+{% endblock %}

@@ -4,15 +4,21 @@
 {% block content %}
   <a class="back-link" href="{% url 'home' %}">← 返回首页</a>
   <div class="detail-heading">
-    <p class="eyebrow">文字原稿 / 01</p>
+    <p class="eyebrow">文字原稿 / {{ recording.theme }}</p>
     <h1>读样音原稿</h1>
-    <p class="intro">这里是《东街的粮站》合成样音使用的完整文字。</p>
+    <p class="intro">选择一段素材，查看原稿和每一段在录音里的时间。</p>
   </div>
+  {% include "recording_picker.html" %}
   <article class="transcript" aria-labelledby="sample-title">
-    <h2 id="sample-title">东街的粮站</h2>
-    <blockquote>我小时候住在东街。那时候，大家拿着粮票去粮站领米。后来，粮站改成了一家书店。</blockquote>
+    <h2 id="sample-title">{{ recording.title }}</h2>
+    <ol class="transcript-parts">
+      {% for fragment in recording.fragments %}
+      <li id="part-{{ fragment.id }}"><span class="time-label">{{ fragment.time_label }}</span><p>{{ fragment.text }}</p></li>
+      {% endfor %}
+    </ol>
   </article>
   <div class="detail-actions">
-    <a class="primary" href="{% url 'listen' %}">试听这段录音 <span aria-hidden="true">→</span></a>
+    <a class="primary" href="{% url 'listen' %}?recording={{ recording.id }}">试听这段录音 <span aria-hidden="true">→</span></a>
+    <a class="story-link" href="{% url 'fragment_search' %}?recording={{ recording.id }}">在这段录音里找片段</a>
   </div>
 {% endblock %}

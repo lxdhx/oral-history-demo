@@ -1,0 +1,9 @@
+<form class="recording-picker" method="get">
+  <label for="recording">选择录音素材</label>
+  <div class="fragment-input">
+    <select id="recording" name="recording">
+      {% for item in recordings %}<option value="{{ item.id }}"{% if item.id == recording.id %} selected{% endif %}>{{ item.title }} · {{ item.theme }}</option>{% endfor %}
+    </select>
+    <button class="primary" type="submit">切换素材</button>
+  </div>
+</form>

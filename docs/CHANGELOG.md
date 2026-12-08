@@ -1,5 +1,45 @@
 # 更新记录
 
+## 独立录音工具：上传、转写与定位
+
+- 首页将「街巷回忆」演示内容与「录音工具」分开。工具页支持上传一段中文 WAV，查看自动转写稿，用自己的话找相关片段，并按原录音时间播放或回到对应转写段落。
+- 实现：[recording_tools.py](../config/recording_tools.py) 校验音频，用 faster-whisper 提取分段文字和时间戳，再用 BGE 编码并按相似度筛选搜索结果。[recording_tool_views.py](../config/recording_tool_views.py) 将文件与当前 Django 会话绑定，按时间戳从上传的 WAV 切出片段。上传内容与公开素材分开，使用已有依赖和会话表。
+- 验证：`./.venv/Scripts/python.exe manage.py test config.test_recording_tools config.test_fragment_search` 共 12 项测试通过。另用本地网站上传一段新合成的会议录音，用实际模型验证转写、改换说法搜索、片段音频、无结果提示、会话隔离和清除。
+
+## 演示素材库与素材选择
+
+- 新增端午、早市、露天电影、修车铺四段普通话合成演示录音。加上原有粮站样音，共 5 段录音、15 个片段。
+- 试听和原稿页可选素材，互相跳转时保留所选录音；搜索可限定一段或查找全部录音，结果可打开对应原稿段落。
+- 实现：[素材目录](../samples/catalog.json) 集中保存素材元数据、原稿、片段时间和匹配词。[fragment_search.py](../config/fragment_search.py) 从目录加载并按所选范围匹配；[fragment_views.py](../config/fragment_views.py) 按录音 ID 和片段 ID 返回音频。新增样音按段合成并拼接，时间根据拼接位置计算。无需新依赖或迁移。
+- 验证：`./.venv/Scripts/python.exe manage.py test config.test_fragment_search` 的 8 项测试通过，核对 15 个片段与对应原始 WAV 的采样数据；通过本地网址验证全部 5 段录音的切换、单段和全库搜索、跳到对应原稿，以及选错素材时的无结果提示。
+
+## 自然语言定位试用版
+
+- 首页新增「找录音片段」入口。搜索目前覆盖《东街的粮站》的三个片段，结果显示原文和在完整录音里的起始时间，可直接播放命中的片段。
+- 实现：[fragment_search.py](../config/fragment_search.py) 保存片段原文、起止毫秒和匹配词。用本地 faster-whisper 的词级时间戳划分片段，按原稿校正文案并在片段两端留少量余量。查询按关键词和常见说法匹配，「粮站」等宽泛提问会返回多个相关片段。
+- [fragment_views.py](../config/fragment_views.py) 用 Django 表单接收问题；播放时用 Python 的 wave 模块从完整 WAV 按帧切出相应片段。网页搜索不调用模型，无新增依赖或数据库迁移。
+- 验证：`./.venv/Scripts/python.exe manage.py test config.test_fragment_search` 的 6 项测试通过，覆盖常见问法、无匹配和 WAV 切片。重启后用本地地址验证首页入口，两个示例分别返回原录音约 2.35 秒和 6.75 秒开始的片段。
+
+## 访客首页内容扩展
+
+- 丰富访客功能说明，新增《东街的粮站》样音故事，扩写录音馆介绍，明确正式访谈和自然语言定位仍在筹备。
+- 实现：在 [home.html](../templates/home.html) 的两个导航区块之间加入样音故事，继续沿用 #features 和 #about 锚点。用 [home.css](../static/archive/home.css) 调整区块间距和手机端单列布局，[archive_base.html](../templates/archive_base.html) 更新 CSS 版本。未增加新路由、依赖或数据库迁移。
+- 验证：重启本地服务后确认首页包含两个锚点和样音故事，更新后的 CSS 可正常访问；Django 检查通过，试听页和原稿页仍可打开。
+
+## 本地网站改为后台启动
+
+- 双击 start.bat 后网站在后台运行，启动窗口退出不影响访问。停止网站时用 stop.bat。
+- 实现：[start.bat](../start.bat) 先检查 MySQL，再调用 [local_server.py](../scripts/local_server.py) 创建不依附于 CMD 窗口的 Python 进程。服务绑定本机 8000 端口后用 Windows 事件通知启动脚本；stop.bat 沿用按项目目录命名的关闭事件。服务输出追加到本机 local-server.log，日志不纳入 Git。
+- 无新增依赖或数据库迁移。
+- 验证：启动脚本所在的 CMD 进程退出后，首页、试听页和原稿页仍可访问；重复启动不会再开一个服务，执行 stop.bat 后端口停止监听，并可再次启动。
+
+## 首页功能区精简
+
+- 首页功能区只保留面向访客的试听和原稿入口，管理员从右上角进入后台。
+- 实现：在 [home.html](../templates/home.html) 删除管理卡片，[home.css](../static/archive/home.css) 将桌面网格改成两列，手机端仍是单列；[archive_base.html](../templates/archive_base.html) 保留页头的管理链接并更新样式版本。没有新增依赖或数据库迁移。
+- README 补充现有录音素材及网页检索的实现进度。
+- 验证：Django 检查通过；首页功能区恰有两个访客入口，管理入口只在页头，后台登录跳转和样音响应正常。
+
 ## 首页功能入口
 
 - 首页介绍录音馆的用途，并链接到独立的试听页 (/listen/)、原稿页 (/transcript/) 和管理后台 (/admin/)。试听页和原稿页可互相跳转，也可返回首页。

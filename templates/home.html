@@ -5,7 +5,7 @@
     <div class="hero-copy">
       <p class="eyebrow"><span class="dot" aria-hidden="true"></span> 社区声音档案 <span class="divider" aria-hidden="true"></span> 01 / 试音篇</p>
       <h1 id="hero-title">从一段声音，<br>认识<span>一条老街</span>。</h1>
-      <p class="intro">街巷留声是一座社区口述史录音馆，用声音记录老街变迁、邻里生活和地方习俗。你可以先听一段样音，也可以读它的文字原稿。</p>
+      <p class="intro">街巷留声是一座社区口述史录音馆，用声音记录老街变迁、邻里生活和地方习俗。你可以浏览街巷回忆，也可以上传自己的录音，用一句话找到想听的片段。</p>
       <a class="primary" href="{% url 'listen' %}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14a1 1 0 0 1 1-1h2v6H5a1 1 0 0 1-1-1v-4Zm16 0a1 1 0 0 0-1-1h-2v6h2a1 1 0 0 0 1-1v-4Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>试听一段录音 <span aria-hidden="true">→</span></a>
     </div>
     <figure class="visual">
@@ -15,31 +15,66 @@
   </section>
   <section id="features" class="features" aria-labelledby="features-title">
     <div class="section-heading">
-      <div><p class="eyebrow">01 / 功能入口</p><h2 id="features-title">在录音馆可以做什么？</h2></div>
+      <p class="eyebrow">01 / 功能入口</p>
+      <h2 id="features-title">街巷回忆</h2>
+      <p>这里收录了粮站、早市、龙舟等街巷故事的演示录音。可以直接试听、读原稿，或在这些素材里查找片段。</p>
     </div>
     <div class="feature-grid">
       <article class="feature-card">
         <p class="feature-label">访客 · 无需登录</p>
         <h3>听录音</h3>
-        <p>试听《东街的粮站》，听一段约 11 秒的普通话合成样音。</p>
+        <p>从 {{ recording_count }} 段演示录音里挑一段听。粮站、早市、龙舟和街坊日常，都有各自的故事。</p>
         <a href="{% url 'listen' %}">去试听 <span aria-hidden="true">→</span></a>
       </article>
       <article class="feature-card">
         <p class="feature-label">访客 · 无需登录</p>
         <h3>读样音原稿</h3>
-        <p>不方便播放声音时，可以直接阅读这段样音的文字原稿。</p>
+        <p>可以切换素材，读对应的完整原稿。每段文字标着在录音里的时间，也可以回到该录音的试听页。</p>
         <a href="{% url 'transcript' %}">查看原稿 <span aria-hidden="true">→</span></a>
       </article>
       <article class="feature-card">
-        <p class="feature-label">管理人员 · 需要登录</p>
-        <h3>管理录音馆</h3>
-        <p>进入控制台管理后台账号和权限组，查看自己的近期操作。</p>
-        <a href="{% url 'admin:index' %}">进入后台 <span aria-hidden="true">↗</span></a>
+        <p class="feature-label">访客 · 样音试用</p>
+        <h3>找录音片段</h3>
+        <p>可在指定素材或全部录音里搜。问一句「怎么找出自行车漏气的地方？」，找到后就能直接听那一段。</p>
+        <a href="{% url 'fragment_search' %}">去找片段 <span aria-hidden="true">→</span></a>
       </article>
     </div>
   </section>
+  <section class="tool-callout" aria-labelledby="tool-title">
+    <div class="section-heading">
+      <p class="eyebrow">独立工具 / 无需登录</p>
+      <h2 id="tool-title">处理自己的录音</h2>
+      <p>会议、课堂、采访都可以。上传中文录音，查看带时间的转写稿，用一句话搜到相关段落并直接播放。</p>
+    </div>
+    <a class="primary" href="{% url 'recording_tool' %}">打开录音工具 <span aria-hidden="true">→</span></a>
+  </section>
+  <section class="spotlight" aria-labelledby="spotlight-title">
+    <div class="spotlight-copy">
+      <p class="eyebrow">02 / 样音故事</p>
+      <h2 id="spotlight-title">东街的粮站</h2>
+      <p>同一个街角，过去是拿粮票领米的地方，后来开了一间书店。这段约 11 秒的普通话合成样音，用三句话讲了一处老街的变化。</p>
+      <a class="story-link" href="{% url 'listen' %}">试听《东街的粮站》 <span aria-hidden="true">→</span></a>
+    </div>
+    <blockquote class="spotlight-quote">
+      <p>“那时候，大家拿着粮票去粮站领米。”</p>
+      <footer>摘自《东街的粮站》样音原稿</footer>
+    </blockquote>
+  </section>
   <section id="about" class="about" aria-labelledby="about-title">
-    <div><p class="eyebrow">02 / 关于录音馆</p><h2 id="about-title">让社区记忆被听见</h2></div>
-    <p>正式访谈档案仍在筹备。未来会收录经授权的居民访谈，让你按主题浏览、用自己的话搜索相关片段，并从对应的时间点开始听。</p>
+    <div class="section-heading">
+      <p class="eyebrow">03 / 关于录音馆</p>
+      <h2 id="about-title">让社区记忆被听见</h2>
+      <p>老街上的一间店、一次集市，或是街坊以前怎么过节，这些日常小事未必会写进地方志，却能让人知道一个地方过去是怎么生活的。街巷留声想用录音和文字把它们保留下来。</p>
+    </div>
+    <dl class="archive-notes">
+      <div>
+        <dt>现在能看到什么？</dt>
+        <dd>目前可以听 {{ recording_count }} 段合成演示录音、读配套原稿，也可以查找录音里的片段。正式访谈资料仍在筹备，计划征得讲述者同意后再公开。</dd>
+      </div>
+      <div>
+        <dt>怎么找想听的内容？</dt>
+        <dd>在「找录音片段」里选择一段素材或全部录音，再用自己的话提问。找到结果后，可以听片段，也能去对应原稿看上下文。</dd>
+      </div>
+    </dl>
   </section>
 {% endblock %}

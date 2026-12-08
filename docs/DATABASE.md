@@ -15,7 +15,7 @@
 | django_session | 保存网站会话，用于维持登录状态。 |
 | django_migrations | 记录已执行的数据库迁移。 |
 
-目前这 10 张表均为 Django 内置表。本版没有访谈、录音或转写业务表；首页合成样音仍从 samples 目录读取。建表不会创建网站管理员账号，首次登录前请按配置指南运行 createsuperuser。
+目前这 10 张表均为 Django 内置表。本版没有访谈、录音或转写业务表；合成样音、原稿和时间标注从 [samples 目录](../samples/catalog.json) 读取。独立录音工具也没有新建业务表：`django_session` 记录当前浏览器对应的录音编号，上传音频和处理结果保存在 `media/recording-tools/`。建表不会创建网站管理员账号，首次登录前请按配置指南运行 createsuperuser。
 
 在 Workbench 连接本机后，刷新 Schemas，展开 oral_history → Tables，或运行 SHOW TABLES FROM oral_history; 查看实际表名。也可以在项目根目录运行：
 
