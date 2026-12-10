@@ -1,0 +1,30 @@
+{% extends "admin/change_list.html" %}
+
+{% block title %}街巷素材管理 · 街巷留声{% endblock %}
+{% block bodyclass %}{{ block.super }} archive-dashboard archive-recordings{% endblock %}
+{% block dark-mode-vars %}{% endblock %}
+{% block extrastyle %}{{ block.super }}{% include "admin/street_archive/recording/styles.html" %}{% endblock %}
+{% block header %}{% include "admin/console_header.html" %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block content_title %}
+  <nav class="recording-path" aria-label="当前位置"><a href="{% url 'admin:index' %}">← 管理控制台</a></nav>
+  <section class="console-intro recording-intro" aria-labelledby="recording-title">
+    <div>
+      <p class="console-kicker">街巷留声 / 素材库</p>
+      <h1 id="recording-title">街巷素材管理</h1>
+      <p>上传街巷录音，校对原稿并发布。点击一条素材的标题即可查看详情。</p>
+    </div>
+    {% if has_add_permission %}
+      <a class="recording-button" href="{% url 'admin:street_archive_recording_add' %}{% if is_popup %}?{{ is_popup_var }}=1{% endif %}">＋ 上传草稿</a>
+    {% endif %}
+  </section>
+{% endblock %}
+{% block object-tools %}{% endblock %}
+{% block result_list %}
+  {% if cl.result_count %}
+    {{ block.super }}
+  {% else %}
+    <p class="recording-empty">没有找到符合当前条件的素材。</p>
+  {% endif %}
+{% endblock %}

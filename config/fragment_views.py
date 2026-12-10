@@ -1,20 +1,21 @@
-from io import BytesIO
-import wave
-
 from django import forms
-from django.http import FileResponse, Http404
-from django.shortcuts import render
+from django.http import Http404
+from django.shortcuts import get_object_or_404, render
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from .fragment_search import DEFAULT_RECORDING, RECORDINGS, RECORDINGS_BY_ID, find_fragments
+from street_archive.audio import audio_response
+from street_archive.models import Recording
+from .fragment_search import find_fragments
 
 
-RECORDING_CHOICES = [(recording.id, recording.title) for recording in RECORDINGS]
+def published_recordings():
+    return Recording.objects.filter(status=Recording.Status.PUBLISHED)
 
 
 class FragmentSearchForm(forms.Form):
     recording = forms.ChoiceField(
-        label='搜索范围', required=False, choices=[('', '全部录音'), *RECORDING_CHOICES],
+        label='搜索范围', required=False,
         error_messages={'invalid_choice': '请从列表选择录音素材。'},
     )
     q = forms.CharField(
@@ -23,70 +24,59 @@ class FragmentSearchForm(forms.Form):
         error_messages={'required': '请输入你想找的内容。', 'max_length': '请把问题缩短到 100 个字以内。'},
     )
 
-
-def get_recording(recording_id):
-    if not recording_id:
-        return DEFAULT_RECORDING
-    try:
-        return RECORDINGS_BY_ID[recording_id]
-    except KeyError as exc:
-        raise Http404('没有这段录音') from exc
+    def __init__(self, recordings, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['recording'].choices = [('', '全部录音')] + [(row.slug, row.title) for row in recordings]
 
 
+@never_cache
 @require_safe
 def recording_page(request, template_name):
-    recording = get_recording(request.GET.get('recording'))
-    return render(request, template_name, {'recording': recording, 'recordings': RECORDINGS})
+    recordings = list(published_recordings())
+    slug = request.GET.get('recording')
+    if slug:
+        recording = next((item for item in recordings if item.slug == slug), None)
+        if recording is None:
+            raise Http404('没有这段录音')
+    else:
+        recording = recordings[0] if recordings else None
+    return render(request, template_name, {'recording': recording, 'recordings': recordings})
 
 
+@never_cache
 @require_safe
-def recording_audio(request, recording_id=None):
-    recording = get_recording(recording_id)
-    try:
-        audio = recording.audio_path.open('rb')
-    except OSError as exc:
-        raise Http404('录音暂不可用') from exc
-    return FileResponse(audio, content_type='audio/wav')
+def recording_audio(request, recording_id):
+    return audio_response(get_object_or_404(published_recordings(), slug=recording_id))
 
 
+@never_cache
 @require_safe
 def fragment_search(request):
+    recordings = published_recordings()
     scope = request.GET.get('recording', '')
-    form = FragmentSearchForm(request.GET if 'q' in request.GET else None, initial={'recording': scope})
-    matches = find_fragments(form.cleaned_data['q'], form.cleaned_data['recording']) if form.is_valid() else None
-    selected = RECORDINGS_BY_ID.get(scope)
+    form = FragmentSearchForm(recordings, request.GET if 'q' in request.GET else None, initial={'recording': scope})
+    matches = None
+    if form.is_valid():
+        scope = form.cleaned_data['recording']
+        candidates = recordings.filter(slug=scope) if scope else recordings
+        matches = find_fragments(form.cleaned_data['q'], candidates.prefetch_related('segments'))
+    selected = next((recording for recording in recordings if recording.slug == scope), None)
+    examples = []
     if selected:
-        examples = [f'想听关于{fragment.terms[0]}的那段' for fragment in selected.fragments[:2]]
-    else:
-        examples = ['以前居民去哪儿领米？', '怎么找到自行车漏气的地方？']
+        examples = [f'想听关于{fragment.terms[0]}的那段' for fragment in selected.segments.all()[:2] if fragment.terms]
+    elif any(recording.slug == 'east-street' for recording in recordings):
+        examples.append('以前居民去哪儿领米？')
+    if not selected and any(recording.slug == 'bicycle-shop' for recording in recordings):
+        examples.append('怎么找到自行车漏气的地方？')
     return render(request, 'fragment_search.html', {
         'form': form, 'matches': matches, 'examples': examples,
         'searched': matches is not None, 'selected': selected,
     })
 
 
+@never_cache
 @require_safe
-def fragment_audio(request, fragment_id, recording_id=None):
-    recording = get_recording(recording_id)
-    fragment = next((part for part in recording.fragments if part.id == fragment_id), None)
-    if fragment is None:
-        raise Http404('没有这个录音片段')
-
-    output = BytesIO()
-    try:
-        with wave.open(str(recording.audio_path), 'rb') as source:
-            rate = source.getframerate()
-            start = fragment.start_ms * rate // 1000
-            end = min(source.getnframes(), fragment.end_ms * rate // 1000)
-            if start >= end:
-                raise Http404('录音片段暂不可用')
-            source.setpos(start)
-            frames = source.readframes(end - start)
-            with wave.open(output, 'wb') as clip:
-                clip.setparams(source.getparams())
-                clip.writeframes(frames)
-    except (OSError, wave.Error, EOFError) as exc:
-        raise Http404('录音片段暂不可用') from exc
-
-    output.seek(0)
-    return FileResponse(output, content_type='audio/wav')
+def fragment_audio(request, fragment_id, recording_id):
+    recording = get_object_or_404(published_recordings(), slug=recording_id)
+    fragment = get_object_or_404(recording.segments, slug=fragment_id)
+    return audio_response(recording, fragment)

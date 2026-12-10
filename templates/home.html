@@ -17,23 +17,23 @@
     <div class="section-heading">
       <p class="eyebrow">01 / 功能入口</p>
       <h2 id="features-title">街巷回忆</h2>
-      <p>这里收录了粮站、早市、龙舟等街巷故事的演示录音。可以直接试听、读原稿，或在这些素材里查找片段。</p>
+      <p>这里收录了粮站、早市、龙舟等街巷故事。可以直接试听、读原稿，或在这些素材里查找片段。</p>
     </div>
     <div class="feature-grid">
       <article class="feature-card">
         <p class="feature-label">访客 · 无需登录</p>
         <h3>听录音</h3>
-        <p>从 {{ recording_count }} 段演示录音里挑一段听。粮站、早市、龙舟和街坊日常，都有各自的故事。</p>
+        <p>当前有 {{ recording_count }} 段已发布录音，可按题目选择想听的故事。</p>
         <a href="{% url 'listen' %}">去试听 <span aria-hidden="true">→</span></a>
       </article>
       <article class="feature-card">
         <p class="feature-label">访客 · 无需登录</p>
-        <h3>读样音原稿</h3>
+        <h3>读录音原稿</h3>
         <p>可以切换素材，读对应的完整原稿。每段文字标着在录音里的时间，也可以回到该录音的试听页。</p>
         <a href="{% url 'transcript' %}">查看原稿 <span aria-hidden="true">→</span></a>
       </article>
       <article class="feature-card">
-        <p class="feature-label">访客 · 样音试用</p>
+        <p class="feature-label">访客 · 无需登录</p>
         <h3>找录音片段</h3>
         <p>可在指定素材或全部录音里搜。问一句「怎么找出自行车漏气的地方？」，找到后就能直接听那一段。</p>
         <a href="{% url 'fragment_search' %}">去找片段 <span aria-hidden="true">→</span></a>
@@ -48,18 +48,20 @@
     </div>
     <a class="primary" href="{% url 'recording_tool' %}">打开录音工具 <span aria-hidden="true">→</span></a>
   </section>
+  {% if featured %}
   <section class="spotlight" aria-labelledby="spotlight-title">
     <div class="spotlight-copy">
       <p class="eyebrow">02 / 样音故事</p>
-      <h2 id="spotlight-title">东街的粮站</h2>
-      <p>同一个街角，过去是拿粮票领米的地方，后来开了一间书店。这段约 11 秒的普通话合成样音，用三句话讲了一处老街的变化。</p>
-      <a class="story-link" href="{% url 'listen' %}">试听《东街的粮站》 <span aria-hidden="true">→</span></a>
+      <h2 id="spotlight-title">{{ featured.title }}</h2>
+      <p>{{ featured.description }}</p>
+      <a class="story-link" href="{% url 'listen' %}?recording={{ featured.slug }}">试听《{{ featured.title }}》 <span aria-hidden="true">→</span></a>
     </div>
-    <blockquote class="spotlight-quote">
-      <p>“那时候，大家拿着粮票去粮站领米。”</p>
-      <footer>摘自《东街的粮站》样音原稿</footer>
-    </blockquote>
+    {% if excerpt %}<blockquote class="spotlight-quote">
+      <p>“{{ excerpt.text }}”</p>
+      <footer>摘自《{{ featured.title }}》原稿</footer>
+    </blockquote>{% endif %}
   </section>
+  {% endif %}
   <section id="about" class="about" aria-labelledby="about-title">
     <div class="section-heading">
       <p class="eyebrow">03 / 关于录音馆</p>
@@ -69,7 +71,7 @@
     <dl class="archive-notes">
       <div>
         <dt>现在能看到什么？</dt>
-        <dd>目前可以听 {{ recording_count }} 段合成演示录音、读配套原稿，也可以查找录音里的片段。正式访谈资料仍在筹备，计划征得讲述者同意后再公开。</dd>
+        <dd>可以试听已发布的录音、阅读配套原稿，也可以查找录音里的片段。合成演示素材会单独标记。</dd>
       </div>
       <div>
         <dt>怎么找想听的内容？</dt>

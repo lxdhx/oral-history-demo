@@ -1,0 +1,16 @@
+{% extends "admin/object_history.html" %}
+
+{% block title %}操作记录 · 街巷留声{% endblock %}
+{% block bodyclass %}{{ block.super }} archive-dashboard archive-recordings{% endblock %}
+{% block dark-mode-vars %}{% endblock %}
+{% block extrastyle %}{{ block.super }}{% include "admin/street_archive/recording/styles.html" %}{% endblock %}
+{% block header %}{% include "admin/console_header.html" %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block content_title %}
+  <nav class="recording-path" aria-label="当前位置"><a href="{% url 'admin:street_archive_recording_change' object.pk %}">← 返回素材</a></nav>
+  <section class="console-intro recording-intro" aria-labelledby="recording-title">
+    <div><p class="console-kicker">街巷留声 / 操作记录</p><h1 id="recording-title">{{ object.title }}</h1></div>
+  </section>
+{% endblock %}
+{% block content_subtitle %}{% endblock %}

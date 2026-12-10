@@ -11,21 +11,7 @@
 {% block content_title %}{% endblock %}
 
 {% block header %}
-<header class="console-header">
-  <div class="console-wrap console-top">
-    <a class="console-brand" href="{% url 'admin:index' %}">
-      <img src="{% static 'archive/mark.svg' %}" width="42" height="42" alt="">
-      <span><strong>街巷留声</strong><small>社区口述史录音馆</small></span>
-    </a>
-    <nav class="console-tools" aria-label="账号菜单">
-      <a href="{% url 'home' %}">返回录音馆 <span aria-hidden="true">↗</span></a>
-      {% if user.has_usable_password %}<a href="{% url 'admin:password_change' %}">修改密码</a>{% endif %}
-      <form method="post" action="{% url 'admin:logout' %}">
-        {% csrf_token %}<button type="submit">退出登录</button>
-      </form>
-    </nav>
-  </div>
-</header>
+{% include "admin/console_header.html" %}
 {% endblock %}
 
 {% block content %}
@@ -34,15 +20,26 @@
     <div>
       <p class="console-kicker">社区口述史录音馆 / 后台</p>
       <h1 id="console-title">管理控制台</h1>
-      <p>在这里管理后台账号与权限，查看你最近的操作。</p>
+      <p>在这里管理街巷录音、后台账号和权限，查看你最近的操作。</p>
     </div>
     <div class="console-account"><span>当前账号</span><strong>{{ user.get_username }}</strong></div>
   </section>
 
   <div class="console-grid">
     <section aria-labelledby="tools-title">
-      <h2 id="tools-title" class="console-heading">账号与权限</h2>
+      <h2 id="tools-title" class="console-heading">录音与账号管理</h2>
       <div class="console-cards">
+        {% if perms.street_archive.view_recording or perms.street_archive.change_recording or perms.street_archive.add_recording %}
+        <article class="console-card">
+          <span class="console-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg></span>
+          <h3>街巷素材管理</h3>
+          <p>上传街巷录音，生成转写稿，校对后发布。也可以下架已发布的素材。</p>
+          <div class="console-actions">
+            {% if perms.street_archive.view_recording or perms.street_archive.change_recording %}<a href="{% url 'admin:street_archive_recording_changelist' %}">查看素材 <span aria-hidden="true">→</span></a>{% endif %}
+            {% if perms.street_archive.add_recording %}<a href="{% url 'admin:street_archive_recording_add' %}">上传草稿</a>{% endif %}
+          </div>
+        </article>
+        {% endif %}
         {% if perms.auth.view_user or perms.auth.change_user or perms.auth.add_user %}
         <article class="console-card">
           <span class="console-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/></svg></span>

@@ -1,13 +1,13 @@
 from io import BytesIO
 import wave
 
-from django.test import SimpleTestCase
+from django.test import TestCase
 from django.urls import reverse
 
-from .fragment_search import RECORDINGS
+from street_archive.models import Recording
 
 
-class FragmentSearchTests(SimpleTestCase):
+class FragmentSearchTests(TestCase):
     def test_questions_find_the_expected_recording_fragment(self):
         examples = (
             ('以前居民去哪儿领米？', 'grain', '00:02.35'),
@@ -24,7 +24,7 @@ class FragmentSearchTests(SimpleTestCase):
 
     def test_broad_query_can_return_multiple_fragments(self):
         response = self.client.get(reverse('fragment_search'), {'q': '粮站'})
-        self.assertEqual([item.fragment.id for item in response.context['matches']], ['grain', 'bookshop'])
+        self.assertEqual([item.fragment.slug for item in response.context['matches']], ['grain', 'bookshop'])
 
     def test_unrelated_query_returns_no_results(self):
         response = self.client.get(reverse('fragment_search'), {'q': '火车站怎么走？'})
@@ -40,7 +40,7 @@ class FragmentSearchTests(SimpleTestCase):
         question = {'q': '怎么找到自行车漏气的地方？'}
         for scope in ('', 'bicycle-shop'):
             response = self.client.get(search, {**question, 'recording': scope})
-            self.assertEqual([(hit.recording.id, hit.fragment.id) for hit in response.context['matches']],
+            self.assertEqual([(hit.recording.slug, hit.fragment.slug) for hit in response.context['matches']],
                              [('bicycle-shop', 'leak')])
         response = self.client.get(search, {**question, 'recording': 'dragon-boat'})
         self.assertContains(response, '没找到相关片段')
@@ -48,28 +48,28 @@ class FragmentSearchTests(SimpleTestCase):
         self.assertContains(response, '请从列表选择录音素材。')
 
     def test_recording_pages_keep_the_selected_source(self):
-        for recording in RECORDINGS:
-            with self.subTest(recording=recording.id):
-                params = {'recording': recording.id}
+        for recording in Recording.objects.filter(is_demo=True):
+            with self.subTest(recording=recording.slug):
+                params = {'recording': recording.slug}
                 transcript = self.client.get(reverse('transcript'), params)
-                for part in recording.fragments:
+                for part in recording.segments.all():
                     self.assertContains(transcript, part.text)
-                self.assertContains(transcript, f'/listen/?recording={recording.id}')
+                self.assertContains(transcript, f'/listen/?recording={recording.slug}')
                 listen = self.client.get(reverse('listen'), params)
-                self.assertContains(listen, reverse('recording_audio', args=[recording.id]))
-                self.assertContains(listen, f'/search/?recording={recording.id}')
+                self.assertContains(listen, reverse('recording_audio', args=[recording.slug]))
+                self.assertContains(listen, f'/search/?recording={recording.slug}')
 
     def test_audio_returns_the_matching_part_of_the_selected_wav(self):
-        for recording in RECORDINGS:
-            full = self.client.get(reverse('recording_audio', args=[recording.id]))
+        for recording in Recording.objects.filter(is_demo=True):
+            full = self.client.get(reverse('recording_audio', args=[recording.slug]))
             self.assertEqual(full.status_code, 200)
             self.assertEqual(b''.join(full.streaming_content), recording.audio_path.read_bytes())
             with wave.open(str(recording.audio_path)) as original:
                 rate = original.getframerate()
                 self.assertAlmostEqual(recording.duration_ms, original.getnframes() * 1000 / rate, delta=1)
-                for part in recording.fragments:
-                    with self.subTest(recording=recording.id, part=part.id):
-                        response = self.client.get(reverse('fragment_audio', args=[recording.id, part.id]))
+                for part in recording.segments.all():
+                    with self.subTest(recording=recording.slug, part=part.slug):
+                        response = self.client.get(reverse('fragment_audio', args=[recording.slug, part.slug]))
                         self.assertEqual(response.status_code, 200)
                         self.assertEqual(response.headers['Content-Type'], 'audio/wav')
                         with wave.open(BytesIO(b''.join(response.streaming_content))) as clip:

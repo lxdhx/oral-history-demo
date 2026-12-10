@@ -1,0 +1,63 @@
+{% extends "admin/change_form.html" %}
+
+{% block title %}{% if add %}上传草稿{% else %}{{ original.title }}{% endif %} · 街巷留声{% endblock %}
+{% block bodyclass %}{{ block.super }} archive-dashboard archive-recordings{% endblock %}
+{% block dark-mode-vars %}{% endblock %}
+{% block extrastyle %}{{ block.super }}{% include "admin/street_archive/recording/styles.html" %}{% endblock %}
+{% block header %}{% include "admin/console_header.html" %}{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block content_title %}
+  <nav class="recording-path" aria-label="当前位置">
+    <a href="{% url 'admin:index' %}">管理控制台</a>
+    {% if has_view_permission %}<span aria-hidden="true">/</span><a href="{% url 'admin:street_archive_recording_changelist' %}">街巷素材管理</a>{% endif %}
+  </nav>
+  <section class="console-intro recording-intro" aria-labelledby="recording-title">
+    <div>
+      <p class="console-kicker">街巷留声 / {% if add %}新建草稿{% else %}素材详情{% endif %}</p>
+      <h1 id="recording-title">{% if add %}上传街巷录音{% else %}{{ original.title }}{% endif %}</h1>
+      {% if add %}<p>填写素材信息并上传 WAV。保存草稿后，就可以生成转写稿。</p>{% endif %}
+    </div>
+    {% if original %}<span class="recording-status status-{{ original.status }}">{{ original.get_status_display }}</span>{% endif %}
+  </section>
+{% endblock %}
+{% block content_subtitle %}{% endblock %}
+
+{% block object-tools %}
+  {% if workflow %}
+  <section class="recording-workflow" aria-labelledby="workflow-title">
+    <div>
+      <h2 id="workflow-title">{% if original.status == 'published' %}已在街巷回忆公开{% elif has_transcript %}校对并发布{% else %}准备转写{% endif %}</h2>
+      {% if original.status == 'published' %}
+        <p>访客可以试听、阅读和搜索这段录音。需要修改时，请先下架。</p>
+      {% elif has_transcript %}
+        <p>在下方逐段试听、校对文字，点「保存并继续编辑」后再发布。发布前请确认录音可以公开。</p>
+      {% else %}
+        <p>草稿仅在后台可见。生成转写稿后，即可逐段试听和校对。</p>
+      {% endif %}
+    </div>
+    {% if original.status == 'published' %}
+      <form method="post" action="{% url 'admin:street_archive_recording_workflow' original.pk 'withdraw' %}">
+        {% csrf_token %}<button type="submit" class="recording-button recording-button-outline">下架</button>
+      </form>
+    {% elif has_transcript %}
+      <form method="post" action="{% url 'admin:street_archive_recording_workflow' original.pk 'publish' %}">
+        {% csrf_token %}<button type="submit" class="recording-button">发布到街巷回忆</button>
+      </form>
+    {% else %}
+      <form method="post" action="{% url 'admin:street_archive_recording_workflow' original.pk 'generate' %}">
+        {% csrf_token %}<button type="submit" class="recording-button">生成转写稿</button>
+      </form>
+    {% endif %}
+  </section>
+  {% endif %}
+  {% if change and not is_popup %}<div class="recording-object-tools">{{ block.super }}</div>{% endif %}
+{% endblock %}
+
+{% block field_sets %}
+  <h2 class="recording-section-title">素材信息</h2>
+  {{ block.super }}
+{% endblock %}
+{% block submit_buttons_bottom %}
+  {% if original.status != 'published' %}{{ block.super }}{% endif %}
+{% endblock %}

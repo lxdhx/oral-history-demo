@@ -54,7 +54,7 @@ def embed(texts):
 
 def validate_wav(path):
     try:
-        with wave.open(str(path), 'rb') as audio:
+        with wave.open(path if hasattr(path, 'read') else str(path), 'rb') as audio:
             if audio.getnchannels() not in (1, 2) or audio.getsampwidth() != 2 or not 8000 <= audio.getframerate() <= 96000:
                 raise ToolError('请选择 16 位 PCM WAV，支持单声道或双声道。')
             frames = audio.getnframes()
@@ -68,7 +68,7 @@ def validate_wav(path):
         raise ToolError('无法读取这个文件，请上传有效的 16 位 PCM WAV。') from exc
 
 
-def transcribe(path, duration):
+def transcribe_parts(path, duration):
     segments, _ = whisper_model().transcribe(str(path), language='zh', beam_size=3, vad_filter=True)
     parts = []
     for segment in segments:
@@ -79,9 +79,17 @@ def transcribe(path, duration):
             parts.append({'start_ms': start, 'end_ms': end, 'text': text})
     if not parts:
         raise ToolError('没有识别到文字。请确认录音里有清楚的中文讲话。')
-    vectors = [vector for offset in range(0, len(parts), 32)
+    return parts
+
+
+def encode_parts(parts):
+    return [vector for offset in range(0, len(parts), 32)
                for vector in embed([part['text'] for part in parts[offset:offset + 32]]).tolist()]
-    return parts, vectors
+
+
+def transcribe(path, duration):
+    parts = transcribe_parts(path, duration)
+    return parts, encode_parts(parts)
 
 
 def search_parts(question, parts, vectors):

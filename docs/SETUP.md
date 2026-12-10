@@ -4,7 +4,7 @@
 
 ## 1. 准备项目和运行环境
 
-从 GitHub 私有仓库下载包含本配置指南的版本（需要仓库访问权限），解压或克隆到任意目录，再进入含 manage.py 的那一级。新环境需要能访问 PyPI；录音工具和 AI 自检另外需要模型文件。请先从官网下载并安装 [Python 3.10 64 位](https://www.python.org/downloads/release/python-31011/) 和 [MySQL Community Server 8.4](https://dev.mysql.com/downloads/mysql/)，在安装 MySQL 时记好有建库权限的账号及密码。Workbench 可选。
+从 GitHub 私有仓库下载包含本配置指南的版本（需要仓库访问权限），解压或克隆到任意目录，再进入含 manage.py 的那一级。新环境需要能访问 PyPI；街巷素材转写和语义搜索、录音工具及 AI 自检另外需要模型文件。请先从官网下载并安装 [Python 3.10 64 位](https://www.python.org/downloads/release/python-31011/) 和 [MySQL Community Server 8.4](https://dev.mysql.com/downloads/mysql/)，在安装 MySQL 时记好有建库权限的账号及密码。Workbench 可选。
 
 本项目使用 64 位 Python 3.10、Django 5.2 和 MySQL Community Server 8.4。MySQL Workbench 是客户端，不能代替 MySQL Server。不要复制旧电脑的 .venv；用 Python 3.10 重建。
 
@@ -52,9 +52,7 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 
 ## 4. 检查连接、建表并启动
 
-登录后台后进入管理控制台，可按账号权限管理用户和权限组，并查看本人的近期操作。本次界面更新无需重装依赖或迁移数据库。
-
-迁移后的表名和用途见 [MySQL 数据表](DATABASE.md)。
+项目升级后先停止旧服务，再运行迁移。街巷素材的迁移会建表并导入 5 段内置演示录音及其 15 个片段。不要删除项目提供的 `samples/` 目录，演示 WAV 文件仍从这里读取。迁移后的表名和用途见 [MySQL 数据表](DATABASE.md)。
 
 ~~~powershell
 ./.venv/Scripts/python.exe manage.py check --database default
@@ -64,15 +62,26 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 ./.venv/Scripts/python.exe manage.py runserver 127.0.0.1:8000
 ~~~
 
-每条命令成功后再执行下一条。showmigrations 中内置应用的迁移应标为 [X]。首次使用才运行 createsuperuser，自设网站管理员用户名和密码。打开 [访客首页](http://127.0.0.1:8000/) 或 [管理后台](http://127.0.0.1:8000/admin/)。如旧预览还在运行，停止旧进程再启动新版；首页、后台和街巷回忆不需要 AI 模型。
+每条命令成功后再执行下一条。showmigrations 中内置应用和 `street_archive` 下的 `0001_initial`、`0002_import_samples` 都应标为 [X]。首次使用才运行 createsuperuser，自设网站管理员用户名和密码。打开 [访客首页](http://127.0.0.1:8000/) 或 [管理后台](http://127.0.0.1:8000/admin/)。如旧预览还在运行，停止旧进程再启动新版；首页、后台和内置演示不依赖 AI 模型即可浏览。
 
 完成首次配置和迁移后，日常双击项目根目录的 start.bat。脚本先检查 MySQL，再把网站启动到后台。启动成功后窗口会自动退出，仍可打开 [访客首页](http://127.0.0.1:8000/)。启动失败时窗口会保留提示；后台服务的输出和报错可在项目根目录的 local-server.log 查看。
 
-在 [片段搜索页](http://127.0.0.1:8000/search/) 选《桥头的早市》，输入「几点开始摆摊？」可以检查原文、时间和片段播放器是否正常。试听、原稿和定位共用 `samples/catalog.json` 和目录内随项目提供的 WAV，不需要额外建表或安装语音合成工具。
+在 [片段搜索页](http://127.0.0.1:8000/search/) 选《桥头的早市》，输入「几点开始摆摊？」可以检查原文、时间和片段播放器是否正常。演示原稿和时间戳由迁移导入 MySQL，播放使用项目自带的 WAV，无需安装语音合成工具。
 
 要停站时双击 stop.bat。它只停止由本项目启动脚本开启的服务，不影响 MySQL。通过前面的 runserver 命令手动启动的服务，要在原窗口按 Ctrl+C 停止。若端口 8000 被旧服务占用，请先停止旧服务。改代码后可以先双击 stop.bat，再双击 start.bat；浏览器仍显示旧样式时按 Ctrl+F5 刷新。
 
+### 试用街巷素材后台
+
+1. 登录并打开 [街巷素材管理](http://127.0.0.1:8000/admin/street_archive/recording/)，点「上传草稿」，或在控制台点「上传草稿」。
+2. 填标题、主题和简介，上传 `samples/morning-market.wav`，点「保存并继续编辑」。确认用访客窗口打开「听录音」仍找不到这条草稿。
+3. 准备好第 5 节的两套模型，点「生成转写稿」，等待页面返回。逐段试听校对，点「保存并继续编辑」，再点「发布到街巷回忆」。
+4. 用未登录的浏览器窗口查看新素材、原稿、搜索结果。点「下架」后，确认素材消失且原来的播放链接不可访问。试用真实访谈时，发布前请确认内容可以公开。
+
+超级管理员可以完成全部操作。分配给普通后台账号时，启用「职员状态」，并在用户或权限组中授予 `street_archive` 下的 `add_recording`、`view_recording`、`change_recording`、`view_segment`、`change_segment` 权限。
+
 ## 5. 模型与 AI 自检
+
+街巷后台用 faster-whisper 生成带时间戳的转写稿；发布新素材时用 BGE 对校对后的文字生成搜索向量。迁移和内置样音的关键词匹配不需要下载模型。
 
 使用 [录音工具](http://127.0.0.1:8000/tools/) 前，按 [README 的模型文件清单](../README.md#ai-模型) 准备 `models/` 下的 faster-whisper 和 BGE 两套模型。服务不联网下载模型。首次试用可上传项目自带的 `samples/morning-market.wav`，转写完成后输入「早市几点出摊？」并播放结果。
 
@@ -96,7 +105,7 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 | 1142 权限不足 | 让有权限的用户检查项目库授权，应用账号不需要全局权限。 |
 | 表不存在 | 确认连接的是项目库，再运行 manage.py migrate。 |
 
-旧的 db.sqlite3 是历史文件，Django 现在只使用 MySQL，migrate 只建表，不会自动导入旧数据。当前初版检查过旧库，没有需要迁移的管理员、权限组或后台记录。以后换电脑若只要空库，按本页建库即可；如要保留账号或业务数据，用 MySQL Workbench 的 Data Export / Data Import 迁移项目库，并单独迁移有权转移的音频文件。不要将数据库导出、真实访谈、.env 或模型上传到 GitHub。
+旧的 db.sqlite3 是历史文件，Django 现在只使用 MySQL，migrate 会按项目迁移建表并导入内置演示，不会从 SQLite 导入旧账号或其他数据。当前初版检查过旧库，没有需要迁移的管理员、权限组或后台记录。以后换电脑若只要空库，按本页建库即可；如要保留账号或业务数据，用 MySQL Workbench 的 Data Export / Data Import 迁移项目库，并按原相对路径复制有权转移的 `media/street-archive/`。换机时如果计划导入完整项目库，先将备份导入空的项目数据库，再运行 `manage.py migrate` 补齐未执行的迁移，避免和提前导入的示例重复。不要将数据库导出、真实访谈、.env 或模型上传到 GitHub。
 
 ## 给接手项目的人或 AI
 

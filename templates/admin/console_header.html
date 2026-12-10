@@ -1,0 +1,16 @@
+{% load static %}
+<header class="console-header">
+  <div class="console-wrap console-top">
+    <a class="console-brand" href="{% url 'admin:index' %}">
+      <img src="{% static 'archive/mark.svg' %}" width="42" height="42" alt="">
+      <span><strong>街巷留声</strong><small>社区口述史录音馆</small></span>
+    </a>
+    <nav class="console-tools" aria-label="账号菜单">
+      <a href="{% url 'home' %}">返回录音馆 <span aria-hidden="true">↗</span></a>
+      {% if user.has_usable_password %}<a href="{% url 'admin:password_change' %}">修改密码</a>{% endif %}
+      <form method="post" action="{% url 'admin:logout' %}">
+        {% csrf_token %}<button type="submit">退出登录</button>
+      </form>
+    </nav>
+  </div>
+</header>

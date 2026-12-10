@@ -1,24 +1,28 @@
 {% extends "archive_base.html" %}
-{% block title %}样音原稿 · 街巷留声{% endblock %}
+{% block title %}录音原稿 · 街巷留声{% endblock %}
 {% block main_class %}wrap detail{% endblock %}
 {% block content %}
   <a class="back-link" href="{% url 'home' %}">← 返回首页</a>
   <div class="detail-heading">
-    <p class="eyebrow">文字原稿 / {{ recording.theme }}</p>
-    <h1>读样音原稿</h1>
+    <p class="eyebrow">文字原稿{% if recording %} / {{ recording.theme }}{% endif %}</p>
+    <h1>读录音原稿</h1>
     <p class="intro">选择一段素材，查看原稿和每一段在录音里的时间。</p>
   </div>
+  {% if recording %}
   {% include "recording_picker.html" %}
   <article class="transcript" aria-labelledby="sample-title">
     <h2 id="sample-title">{{ recording.title }}</h2>
     <ol class="transcript-parts">
-      {% for fragment in recording.fragments %}
-      <li id="part-{{ fragment.id }}"><span class="time-label">{{ fragment.time_label }}</span><p>{{ fragment.text }}</p></li>
+      {% for fragment in recording.segments.all %}
+      <li id="part-{{ fragment.slug }}"><span class="time-label">{{ fragment.time_label }}</span><p>{{ fragment.text }}</p></li>
       {% endfor %}
     </ol>
   </article>
   <div class="detail-actions">
-    <a class="primary" href="{% url 'listen' %}?recording={{ recording.id }}">试听这段录音 <span aria-hidden="true">→</span></a>
-    <a class="story-link" href="{% url 'fragment_search' %}?recording={{ recording.id }}">在这段录音里找片段</a>
+    <a class="primary" href="{% url 'listen' %}?recording={{ recording.slug }}">试听这段录音 <span aria-hidden="true">→</span></a>
+    <a class="story-link" href="{% url 'fragment_search' %}?recording={{ recording.slug }}">在这段录音里找片段</a>
   </div>
+  {% else %}
+  <p class="result-note">暂时没有已发布的街巷录音。</p>
+  {% endif %}
 {% endblock %}

@@ -4,23 +4,27 @@
 {% block content %}
   <a class="back-link" href="{% url 'home' %}">← 返回首页</a>
   <div class="detail-heading">
-    <p class="eyebrow">演示录音 / {{ recording.theme }}</p>
+    <p class="eyebrow">街巷回忆{% if recording %} / {{ recording.theme }}{% endif %}</p>
     <h1>听录音</h1>
     <p class="intro">选择一段素材，听完整录音。</p>
   </div>
+  {% if recording %}
   {% include "recording_picker.html" %}
   <article class="sample">
     <div class="sample-cover" aria-hidden="true"><span>街巷留声</span>
       <svg viewBox="0 0 100 44" fill="none"><path d="M5 22h6m6-6v12m7-16v20m7-27v34m7-23v12m7-19v26m7-34v42m7-30v18m7-12v6m7-19v32m7-25v18m7-14v10m6-5h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>{{ recording.theme }}</span>
     </div>
     <div class="sample-body">
-      <p class="tag">合成样音 · 普通话 · 约 {{ recording.duration_seconds }} 秒</p><h2>{{ recording.title }}</h2>
+      <p class="tag">{% if recording.is_demo %}合成演示 · {% endif %}约 {{ recording.duration_seconds }} 秒</p><h2>{{ recording.title }}</h2>
       <p>{{ recording.description }}</p>
-      <audio controls preload="metadata" aria-label="播放{{ recording.title }}" src="{% url 'recording_audio' recording.id %}"><a href="{% url 'recording_audio' recording.id %}">打开完整录音</a></audio>
+      <audio controls preload="metadata" aria-label="播放{{ recording.title }}" src="{% url 'recording_audio' recording.slug %}"><a href="{% url 'recording_audio' recording.slug %}">打开完整录音</a></audio>
     </div>
   </article>
   <div class="detail-actions">
-    <a class="primary" href="{% url 'transcript' %}?recording={{ recording.id }}">查看这段原稿 <span aria-hidden="true">→</span></a>
-    <a class="story-link" href="{% url 'fragment_search' %}?recording={{ recording.id }}">在这段录音里找片段</a>
+    <a class="primary" href="{% url 'transcript' %}?recording={{ recording.slug }}">查看这段原稿 <span aria-hidden="true">→</span></a>
+    <a class="story-link" href="{% url 'fragment_search' %}?recording={{ recording.slug }}">在这段录音里找片段</a>
   </div>
+  {% else %}
+  <p class="result-note">暂时没有已发布的街巷录音。</p>
+  {% endif %}
 {% endblock %}
