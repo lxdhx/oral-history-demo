@@ -95,6 +95,25 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 
 该脚本只检查本地模型和样音，不验证 MySQL。数据库应单独用第 4 节检查。
 
+### 模型下载慢或报错
+
+README 的模型地址固定到具体版本；网页能打开，不代表大文件也能下载。若出现超时或 502，可用能访问 Hugging Face 的网络重试下表链接，或从旧电脑复制这两个完整模型目录。把文件按 README 中的目录结构放好，再运行 `scripts/check_environment.py`。不要把 HTML 错误页保存成模型文件。
+
+| 大文件（官方直链） | 大小（字节） | SHA-256 |
+| --- | ---: | --- |
+| [faster-whisper 的 model.bin](https://huggingface.co/Systran/faster-whisper-base/resolve/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66/model.bin) | 145217532 | `d01c3014881c9c6f3133c182f3d2887eb6ca1c789a7538c5c007196857a0a6a9` |
+| [BGE 的 onnx/model_quantized.onnx](https://huggingface.co/Xenova/bge-small-zh-v1.5/resolve/75c43b069aac4d136ba6bc1122f995fedcfd2781/onnx/model_quantized.onnx) | 24010842 | `15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc` |
+
+可以在 PowerShell 用 `Get-FileHash -Algorithm SHA256 -LiteralPath models/faster-whisper-base/model.bin` 核对哈希；BGE 文件同样检查。完整模型仍需要 README 列出的 JSON 和词表文件。
+
+## 6. 运行自动化测试
+
+~~~powershell
+./.venv/Scripts/python.exe manage.py test config street_archive --settings=config.settings_test
+~~~
+
+测试配置使用内存 SQLite，不连接 MySQL，也不需要下载模型。默认的 Django 测试命令会尝试创建 `test_oral_history`；按本指南配置的 MySQL 项目账号无权创建这个测试库，出现 1044 时直接改用上面的命令，不用扩大项目账号权限。MySQL 建表和连接要单独按第 4 节验证，真实模型按第 5 节验证。
+
 ## 常见问题与迁移
 
 | 现象 | 处理 |
@@ -109,4 +128,4 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 
 ## 给接手项目的人或 AI
 
-以本文件、.env.example、requirements.txt 和 config/settings.py 为准。配置步骤依次是装依赖、启动 MySQL、建项目库和账号、填 .env、检查连接、迁移、启动。从本地项目读取文件即可，不依赖旧对话或旧电脑的绝对路径。涉及真实密码时由用户在本机输入，不需要贴到对话里。只有数据库检查和迁移通过，才能确认 MySQL 已配置；首页打开不能证明数据库已连接。数据库更改和 GitHub 提交是两件事；每版需要用户明确同意后再提交或推送。
+以本文件、.env.example、requirements.txt 和 config/settings.py 为准。配置步骤依次是装依赖、启动 MySQL、建项目库和账号、填 .env、检查连接、迁移、启动。跑测试用第 6 节的命令；继续开发前查看 README 的文件入口和 [更新记录](CHANGELOG.md)，区分历史版本的实现和当前代码。从本地项目读取文件即可，不依赖旧对话或旧电脑的绝对路径。涉及真实密码时由用户在本机输入，不需要贴到对话里。只有数据库检查和迁移通过，才能确认 MySQL 已配置；首页打开不能证明数据库已连接。数据库更改和 GitHub 提交是两件事；每版需要用户明确同意后再提交或推送。

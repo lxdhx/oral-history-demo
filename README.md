@@ -46,6 +46,10 @@
 
 默认使用 samples/sample-zh.wav，可用 --audio "你的录音.wav" 指定其他录音。样音测试只验证模型能运行，不能代表真实访谈的识别准确率。
 
+## 接手开发
+
+环境安装看 [配置指南](docs/SETUP.md)；接手改代码前先按 [测试步骤](docs/SETUP.md#6-运行自动化测试) 跑一遍。修改前台、后台或录音处理时，可从下面的文件入口定位。需要保留旧电脑已有的账号和发布素材时，按 [数据库说明](docs/DATABASE.md) 迁移项目库及音频目录。
+
 ## 文件入口
 
 - 后台首页：templates/admin/index.html，样式：static/archive/admin-dashboard.css。
