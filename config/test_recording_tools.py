@@ -8,6 +8,9 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, SimpleTestCase
 from django.urls import reverse
 
+from .fragment_search import temporary_vectors
+from .recording_tools import ToolError
+
 
 PARTS = [{'start_ms': 250, 'end_ms': 750, 'text': '早市五点开始摆摊。'}]
 
@@ -42,9 +45,9 @@ class RecordingToolTests(SimpleTestCase):
         self.assertContains(result, '完整转写稿')
         self.assertContains(result, '早市五点开始摆摊。')
         token = result.context['token']
-        with patch('config.recording_tool_views.search_parts', return_value=[0]) as search:
+        with patch('config.fragment_search.semantic_scores', return_value=[0.82]):
             result = self.client.post(self.url, {'action': 'search', 'q': '几点出摊？'})
-        search.assert_called_once_with('几点出摊？', PARTS, [[1.0]])
+        self.assertContains(result, '语义匹配')
         self.assertContains(result, '原录音 00:00.25')
         clip_url = reverse('tool_clip', args=[token, 0])
         self.assertContains(result, clip_url)
@@ -53,6 +56,33 @@ class RecordingToolTests(SimpleTestCase):
         with wave.open(BytesIO(b''.join(result.streaming_content))) as clip:
             self.assertEqual(clip.getnframes(), 4000)
             self.assertEqual(clip.readframes(4000), b'\x01\x00' * 4000)
+
+    def test_upload_search_finds_the_right_sentence_without_caching_private_text(self):
+        import numpy as np
+
+        parts = [{'start_ms': 0, 'end_ms': 300, 'text': '爸爸回家了。'},
+                 {'start_ms': 300, 'end_ms': 950, 'text': '那是前年。我爸爸在车间当电工,白天上班。'}]
+        with patch('config.recording_tool_views.transcribe', return_value=(parts, [[0.52], [0.45]])):
+            upload = self.client.post(self.url, {'action': 'upload', 'audio': wav_upload()}, follow=True)
+        cache = temporary_vectors.cache_info()
+        with patch('config.fragment_search.embed', return_value=np.ones((2, 1))), \
+                patch('config.fragment_search.encode_parts', return_value=[[0.75]]):
+            result = self.client.post(self.url, {'action': 'search', 'q': '父亲的工作是什么'})
+        self.assertEqual(temporary_vectors.cache_info(), cache)
+        self.assertContains(result, '职业线索')
+        self.assertContains(result, '那是前年。<mark>我爸爸在车间当电工,白天上班。</mark>')
+        self.assertContains(result, reverse('tool_clip', args=[upload.context['token'], 1]), count=2)
+        self.assertEqual([hit.fragment.index for hit in result.context['results']], [1])
+        other = Client().post(self.url, {'action': 'search', 'q': '父亲的工作是什么'})
+        self.assertNotContains(other, '车间')
+
+    def test_existing_upload_keeps_text_search_when_model_is_unavailable(self):
+        self.upload()
+        with patch('config.fragment_search.embed', side_effect=ToolError('offline')), \
+                self.assertLogs('config.fragment_search', level='WARNING'):
+            result = self.client.post(self.url, {'action': 'search', 'q': '五点开始'})
+        self.assertContains(result, '仅按转写文字查找')
+        self.assertContains(result, '原文匹配')
 
     def test_recording_is_private_to_session_and_can_be_cleared(self):
         token = self.upload().context['token']

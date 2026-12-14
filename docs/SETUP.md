@@ -4,7 +4,7 @@
 
 ## 1. 准备项目和运行环境
 
-从 GitHub 私有仓库下载包含本配置指南的版本（需要仓库访问权限），解压或克隆到任意目录，再进入含 manage.py 的那一级。新环境需要能访问 PyPI；街巷素材转写和语义搜索、录音工具及 AI 自检另外需要模型文件。请先从官网下载并安装 [Python 3.10 64 位](https://www.python.org/downloads/release/python-31011/) 和 [MySQL Community Server 8.4](https://dev.mysql.com/downloads/mysql/)，在安装 MySQL 时记好有建库权限的账号及密码。Workbench 可选。
+从 [GitHub 仓库](https://github.com/lxdhx/oral-history-demo) 下载包含本配置指南的版本，解压或克隆到任意目录，再进入含 manage.py 的那一级。新环境需要能访问 PyPI；街巷素材转写和语义搜索、录音工具及 AI 自检另外需要模型文件。请先从官网下载并安装 [Python 3.10 64 位](https://www.python.org/downloads/release/python-31011/) 和 [MySQL Community Server 8.4](https://dev.mysql.com/downloads/mysql/)，在安装 MySQL 时记好有建库权限的账号及密码。Workbench 可选。
 
 本项目使用 64 位 Python 3.10、Django 5.2 和 MySQL Community Server 8.4。MySQL Workbench 是客户端，不能代替 MySQL Server。不要复制旧电脑的 .venv；用 Python 3.10 重建。
 
@@ -52,7 +52,7 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 
 ## 4. 检查连接、建表并启动
 
-项目升级后先停止旧服务，再运行迁移。街巷素材的迁移会建表并导入 5 段内置演示录音及其 15 个片段。不要删除项目提供的 `samples/` 目录，演示 WAV 文件仍从这里读取。迁移后的表名和用途见 [MySQL 数据表](DATABASE.md)。
+项目升级后先停止旧服务，再运行迁移。街巷素材的迁移会建表并导入 8 段内置演示录音及其 51 个片段。已有 5 段的旧库运行 `migrate` 时，`0003_long_stories` 只添加 3 段长录音和 36 个片段。不要删除项目提供的 `samples/` 目录，演示 WAV 文件仍从这里读取。迁移后的表名和用途见 [MySQL 数据表](DATABASE.md)。
 
 ~~~powershell
 ./.venv/Scripts/python.exe manage.py check --database default
@@ -81,7 +81,19 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 
 ## 5. 模型与 AI 自检
 
-街巷后台用 faster-whisper 生成带时间戳的转写稿；发布新素材时用 BGE 对校对后的文字生成搜索向量。迁移和内置样音的关键词匹配不需要下载模型。
+街巷后台用 faster-whisper 生成带时间戳的转写稿。发布时用 BGE 对校对后的文字生成搜索向量。仅使用街巷公开语义搜索时，准备好 [README 中列出的 BGE 文件](../README.md#ai-模型) 即可。
+
+全新安装、升级旧库或恢复备份后，完成第 4 节的迁移，在项目根目录另开 PowerShell 运行以下命令。
+
+~~~powershell
+./.venv/Scripts/python.exe manage.py index_recordings
+~~~
+
+只处理已发布且缺少向量的片段。全新演示库首次应更新 51 个片段。已有 15 个索引的旧库升级后应补建 36 个，再次运行应为 0。后台发布新录音时自动建索引。更换语义模型后，停止旧服务，确认代码与新模型兼容，运行 `./.venv/Scripts/python.exe manage.py index_recordings --rebuild` 重建所有已发布片段的索引，再启动网站。
+
+如果只缺索引，搜索时会临时计算并缓存，首次查询可能较慢，访客查询不会写入数据库。若页面提示「语义搜索暂时不可用」，可继续按原文和关键词查找。核对 BGE 文件和依赖，补建索引，重启网站后再试。
+
+在仍有完整演示素材的库中，打开[片段搜索页](http://127.0.0.1:8000/search/)，选择「全部录音」，输入「船上的人靠什么信号统一动作？」。确认能找到《河边的端午》00:10.25，并能播放鼓点配合下桨的片段。更多问法见[检索对照表](SEARCH_EVALUATION.md)。
 
 使用 [录音工具](http://127.0.0.1:8000/tools/) 前，按 [README 的模型文件清单](../README.md#ai-模型) 准备 `models/` 下的 faster-whisper 和 BGE 两套模型。服务不联网下载模型。首次试用可上传项目自带的 `samples/morning-market.wav`，转写完成后输入「早市几点出摊？」并播放结果。
 
@@ -94,6 +106,12 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 ~~~
 
 该脚本只检查本地模型和样音，不验证 MySQL。数据库应单独用第 4 节检查。
+
+升级到句子匹配版本时，已有完整向量的数据库无需重建。重启本地服务后，在《巷口那部公用电话》里搜「父亲的工作是什么」，检查 00:59.67 处的木工原句是否高亮。句子向量由现有 BGE 模型在搜索时按需计算并临时缓存，数据库仍保存片段向量。
+
+个人录音与街巷搜索共用 `config/fragment_search.py`。本次统一算法沿用现有依赖和个人录音 JSON 格式。旧录音可以直接搜索，重新上传才会使用新的简体中文转写提示。之前还没有长录音的库仍需完成第 4 节迁移和本节的 `index_recordings`。
+
+验收时在个人录音工具上传 `samples/alley-phone.wav`，先问「哪里能打电话」，再问「父亲的工作是什么」。应分别定位到开头和约 1 分钟处。点击播放核对原声，自动转写可能出现同音字。若上传后模型暂不可用，已有转写稿仍能通过文字检索。
 
 ### 模型下载慢或报错
 
@@ -128,4 +146,4 @@ README 的模型地址固定到具体版本；网页能打开，不代表大文�
 
 ## 给接手项目的人或 AI
 
-以本文件、.env.example、requirements.txt 和 config/settings.py 为准。配置步骤依次是装依赖、启动 MySQL、建项目库和账号、填 .env、检查连接、迁移、启动。跑测试用第 6 节的命令；继续开发前查看 README 的文件入口和 [更新记录](CHANGELOG.md)，区分历史版本的实现和当前代码。从本地项目读取文件即可，不依赖旧对话或旧电脑的绝对路径。涉及真实密码时由用户在本机输入，不需要贴到对话里。只有数据库检查和迁移通过，才能确认 MySQL 已配置；首页打开不能证明数据库已连接。数据库更改和 GitHub 提交是两件事；每版需要用户明确同意后再提交或推送。
+以本文件、.env.example、requirements.txt 和 config/settings.py 为准。配置步骤依次是装依赖、启动 MySQL、建项目库和账号、填 .env、检查连接、迁移、按第 5 节准备模型并补建索引、启动。跑测试用第 6 节的命令；继续开发前查看 README 的文件入口和 [更新记录](CHANGELOG.md)，区分历史版本的实现和当前代码。从本地项目读取文件即可，不依赖旧对话或旧电脑的绝对路径。涉及真实密码时由用户在本机输入，不需要贴到对话里。只有数据库检查和迁移通过，才能确认 MySQL 已配置；首页打开不能证明数据库已连接。数据库更改和 GitHub 提交是两件事；每版需要用户明确同意后再提交或推送。

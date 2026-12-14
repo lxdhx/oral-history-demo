@@ -26,7 +26,7 @@ class FragmentSearchForm(forms.Form):
 
     def __init__(self, recordings, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['recording'].choices = [('', '全部录音')] + [(row.slug, row.title) for row in recordings]
+        self.fields['recording'].choices = [('', '全部录音')] + [(row.slug, f'{row.title} · {row.duration_label}') for row in recordings]
 
 
 @never_cache
@@ -56,10 +56,11 @@ def fragment_search(request):
     scope = request.GET.get('recording', '')
     form = FragmentSearchForm(recordings, request.GET if 'q' in request.GET else None, initial={'recording': scope})
     matches = None
+    text_only = False
     if form.is_valid():
         scope = form.cleaned_data['recording']
         candidates = recordings.filter(slug=scope) if scope else recordings
-        matches = find_fragments(form.cleaned_data['q'], candidates.prefetch_related('segments'))
+        matches, text_only = find_fragments(form.cleaned_data['q'], candidates.prefetch_related('segments'))
     selected = next((recording for recording in recordings if recording.slug == scope), None)
     examples = []
     if selected:
@@ -70,7 +71,7 @@ def fragment_search(request):
         examples.append('怎么找到自行车漏气的地方？')
     return render(request, 'fragment_search.html', {
         'form': form, 'matches': matches, 'examples': examples,
-        'searched': matches is not None, 'selected': selected,
+        'searched': matches is not None, 'selected': selected, 'text_only': text_only,
     })
 
 

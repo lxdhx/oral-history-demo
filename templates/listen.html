@@ -15,7 +15,7 @@
       <svg viewBox="0 0 100 44" fill="none"><path d="M5 22h6m6-6v12m7-16v20m7-27v34m7-23v12m7-19v26m7-34v42m7-30v18m7-12v6m7-19v32m7-25v18m7-14v10m6-5h2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>{{ recording.theme }}</span>
     </div>
     <div class="sample-body">
-      <p class="tag">{% if recording.is_demo %}合成演示 · {% endif %}约 {{ recording.duration_seconds }} 秒</p><h2>{{ recording.title }}</h2>
+      <p class="tag">{% if recording.is_demo %}合成演示 · {% endif %}时长 {{ recording.duration_label }}</p><h2>{{ recording.title }}</h2>
       <p>{{ recording.description }}</p>
       <audio controls preload="metadata" aria-label="播放{{ recording.title }}" src="{% url 'recording_audio' recording.slug %}"><a href="{% url 'recording_audio' recording.slug %}">打开完整录音</a></audio>
     </div>

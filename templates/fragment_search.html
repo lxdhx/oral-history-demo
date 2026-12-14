@@ -22,10 +22,11 @@
   {% if searched %}
   <section class="fragment-results" aria-labelledby="results-title">
     <h2 id="results-title">搜索结果</h2>
+    {% if text_only %}<p class="result-note" role="status">语义搜索暂时不可用，当前仅按原文和关键词查找。可以试试录音里出现过的词。</p>{% endif %}
     {% for match in matches %}
     <article class="fragment-card">
-      <p class="eyebrow">{{ match.recording.title }} · 原录音 {{ match.fragment.time_label }}</p>
-      <p class="fragment-text">{{ match.fragment.text }}</p>
+      <p class="eyebrow">{{ match.recording.title }} · 原录音 {{ match.fragment.time_label }} · {{ match.reason }}</p>
+      {% include 'search_excerpt.html' %}
       {% url 'fragment_audio' match.recording.slug match.fragment.slug as clip_url %}
       <audio controls preload="none" aria-label="播放{{ match.recording.title }}中 {{ match.fragment.time_label }} 开始的片段" src="{{ clip_url }}">
         <a href="{{ clip_url }}">打开这段录音</a>

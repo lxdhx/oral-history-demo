@@ -15,8 +15,8 @@ from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 
-from .fragment_search import format_time
-from .recording_tools import MAX_BYTES, ToolError, search_parts, transcribe, validate_wav
+from .fragment_search import format_time, search_upload
+from .recording_tools import MAX_BYTES, ToolError, transcribe, validate_wav
 
 KEY = 'recording_tool_upload'
 RETENTION_SECONDS = 24 * 60 * 60
@@ -124,6 +124,7 @@ def recording_tool(request):
                     PROCESSING.release()
     question = ''
     results = None
+    text_only = False
     transcript = []
     if job:
         transcript = [display_part(part, index) for index, part in enumerate(job['parts'])]
@@ -133,7 +134,7 @@ def recording_tool(request):
                 error = '请输入 1 到 100 个字符的查询。'
             else:
                 try:
-                    results = [transcript[index] for index in search_parts(question, job['parts'], job['vectors'])]
+                    results, text_only = search_upload(question, job['parts'], job['vectors'])
                 except ToolError as exc:
                     error = str(exc)
                 except Exception:
@@ -141,7 +142,8 @@ def recording_tool(request):
                     error = '搜索暂不可用，请检查本地语义搜索模型。'
     return render(request, 'recording_tool.html', {
         'form': form, 'title': job['title'] if job else '', 'transcript': transcript,
-        'question': question, 'results': results, 'error': error, 'token': token if job else None,
+        'question': question, 'results': results, 'text_only': text_only,
+        'error': error, 'token': token if job else None,
     })
 
 

@@ -1,12 +1,12 @@
 from functools import lru_cache
 from pathlib import Path
-import re
 import wave
 
 from django.conf import settings
 
 MAX_BYTES = 30 * 1024 * 1024
 MAX_SECONDS = 300
+QUERY_PREFIX = '为这个句子生成表示以用于检索相关文章：'
 MODEL_ROOT = Path(settings.BASE_DIR) / 'models'
 
 
@@ -33,12 +33,16 @@ def search_model():
     model_path = folder / 'onnx' / 'model_quantized.onnx'
     if not (model_path.is_file() and (folder / 'tokenizer.json').is_file()):
         raise ToolError('缺少本地语义搜索模型，请按 README 的模型清单准备文件。')
-    tokenizer = Tokenizer.from_file(str(folder / 'tokenizer.json'))
-    tokenizer.enable_truncation(max_length=512)
-    tokenizer.enable_padding()
-    options = ort.SessionOptions()
-    options.intra_op_num_threads = 2
-    return tokenizer, ort.InferenceSession(str(model_path), sess_options=options, providers=['CPUExecutionProvider'])
+    try:
+        tokenizer = Tokenizer.from_file(str(folder / 'tokenizer.json'))
+        tokenizer.enable_truncation(max_length=512)
+        tokenizer.enable_padding()
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = 2
+        session = ort.InferenceSession(str(model_path), sess_options=options, providers=['CPUExecutionProvider'])
+    except Exception as exc:
+        raise ToolError('语义模型加载失败，请按配置指南核对模型文件。') from exc
+    return tokenizer, session
 
 
 def embed(texts):
@@ -69,7 +73,10 @@ def validate_wav(path):
 
 
 def transcribe_parts(path, duration):
-    segments, _ = whisper_model().transcribe(str(path), language='zh', beam_size=3, vad_filter=True)
+    segments, _ = whisper_model().transcribe(
+        str(path), language='zh', beam_size=3, vad_filter=True,
+        initial_prompt='以下是普通话录音的简体中文转写。',
+    )
     parts = []
     for segment in segments:
         text = segment.text.strip()
@@ -90,21 +97,3 @@ def encode_parts(parts):
 def transcribe(path, duration):
     parts = transcribe_parts(path, duration)
     return parts, encode_parts(parts)
-
-
-def search_parts(question, parts, vectors):
-    import numpy as np
-
-    query = re.sub(r'[^\w]+', '', question.casefold())
-    if not query:
-        return []
-    prompt = '为这个句子生成表示以用于检索相关文章：' + question
-    scores = np.asarray(vectors, dtype=np.float32) @ embed([prompt])[0]
-    matches = []
-    for index, (part, score) in enumerate(zip(parts, scores)):
-        text = re.sub(r'[^\w]+', '', part['text'].casefold())
-        exact = len(query) >= 2 and query in text
-        if exact or score >= 0.50:
-            matches.append((float(score) + (0.15 if exact else 0), index))
-    matches.sort(key=lambda match: (-match[0], match[1]))
-    return [index for _, index in matches[:5]]

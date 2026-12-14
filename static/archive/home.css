@@ -96,6 +96,7 @@ body > footer { margin-top: auto; border-top: 1px solid var(--line); color: var(
 .fragment-results { margin-top: 26px; }
 .fragment-card { margin-top: 12px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: #fcfaf4; }
 .fragment-text { margin: 10px 0 14px; line-height: 1.7; }
+.fragment-text mark { background: #f8e4b8; color: inherit; border-radius: 3px; }
 .fragment-card audio { display: block; width: min(100%, 400px); height: 44px; }
 .tool-callout { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px; margin-bottom: clamp(32px, 5vw, 64px); padding: clamp(20px, 4vw, 38px); border: 1px solid #c5cfc2; border-radius: 16px; background: #e8eee5; }
 .tool-callout .section-heading { margin: 0; }

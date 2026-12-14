@@ -111,11 +111,13 @@ class ArchiveWorkflowTests(TestCase):
         self.assertIn('no-store', audio.headers['Cache-Control'])
         audio.close()
         self.assertEqual(self.visitor.head(public_clip).status_code, 200)
-        with patch('config.fragment_search.search_parts', return_value=[0]) as find:
+        with patch('config.fragment_search.semantic_scores', return_value=[0.85]) as find:
             result = self.visitor.get(search, {'q': '茶摊什么时候开始准备？', 'recording': slug})
             self.assertContains(result, corrected)
             self.assertContains(result, public_clip)
-            find.assert_called_once_with('茶摊什么时候开始准备？', [{'text': corrected}], [[1.0]])
+            find.assert_called_once()
+            self.assertEqual(find.call_args.args[:2], ('茶摊什么时候开始准备？', [segment]))
+            self.assertEqual(find.call_args.args[1][0].vector, [1.0])
 
         self.assertContains(self.client.post(detail, {**form_data, 'title': '不应保存'}, follow=True), '请先下架再修改')
         recording.refresh_from_db()
@@ -126,7 +128,8 @@ class ArchiveWorkflowTests(TestCase):
         self.assertEqual(self.visitor.get(public_audio).status_code, 404)
         self.assertEqual(self.visitor.get(public_clip).status_code, 404)
         self.assertContains(self.visitor.get(search, {'q': corrected, 'recording': slug}), '请从列表选择录音素材')
-        all_results = self.visitor.get(search, {'q': corrected}).context['matches']
+        with patch('config.fragment_search.semantic_scores', side_effect=lambda q, parts, vectorize: [0.1] * len(parts)):
+            all_results = self.visitor.get(search, {'q': corrected}).context['matches']
         self.assertNotIn(slug, [hit.recording.slug for hit in all_results])
 
         revised = '桥头的茶摊每天六点开始烧水。'
@@ -139,6 +142,17 @@ class ArchiveWorkflowTests(TestCase):
             self.assertEqual(self.client.post(workflow('publish')).status_code, 302)
             encode.assert_called_once_with([{'text': revised}])
         self.assertContains(self.visitor.get(transcript, {'recording': slug}), revised)
+
+    def test_republishing_a_demo_indexes_segments_with_keywords(self):
+        demo = Recording.objects.get(slug='east-street')
+        self.client.post(reverse('admin:street_archive_recording_workflow', args=[demo.pk, 'withdraw']))
+        texts = [{'text': part.text} for part in demo.segments.all()]
+        with patch('street_archive.admin.encode_parts', return_value=[[1.0]] * len(texts)) as encode:
+            self.client.post(reverse('admin:street_archive_recording_workflow', args=[demo.pk, 'publish']))
+            encode.assert_called_once_with(texts)
+        demo.refresh_from_db()
+        self.assertEqual(demo.status, Recording.Status.PUBLISHED)
+        self.assertFalse(demo.segments.filter(vector__isnull=True).exists())
 
     def test_withdrawn_demo_is_inaccessible_via_legacy_links(self):
         demo = Recording.objects.get(slug='east-street')

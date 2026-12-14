@@ -45,6 +45,11 @@ class Recording(models.Model):
         return (self.duration_ms + 500) // 1000
 
     @property
+    def duration_label(self):
+        minutes, seconds = divmod(self.duration_seconds, 60)
+        return f'{minutes:02d}:{seconds:02d}'
+
+    @property
     def audio_path(self):
         if self.sample_filename:
             return Path(settings.BASE_DIR) / 'samples' / self.sample_filename

@@ -211,10 +211,10 @@ class RecordingAdmin(admin.ModelAdmin):
         segments = list(recording.segments.all())
         if not segments or any(not segment.text.strip() for segment in segments):
             raise ToolError('请先生成并保存完整的转写稿。')
-        pending = [segment for segment in segments if segment.vector is None
-                   and not (segment.terms or segment.fallback_terms)]
+        pending = [segment for segment in segments if not segment.vector]
         if pending:
-            for segment, vector in zip(pending, encode_parts([{'text': part.text} for part in pending])):
+            vectors = encode_parts([{'text': part.text} for part in pending])
+            for segment, vector in zip(pending, vectors, strict=True):
                 segment.vector = vector
             Segment.objects.bulk_update(pending, ['vector'])
         recording.status = Recording.Status.PUBLISHED
