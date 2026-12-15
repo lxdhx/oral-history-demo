@@ -45,9 +45,14 @@ class UploadFragment:
     index: int
     text: str
     vector: list
-    time_label: str
+    start_ms: int
+    end_ms: int
     terms: tuple = ()
     fallback_terms: tuple = ()
+
+    @property
+    def time_label(self):
+        return format_time(self.start_ms)
 
 
 def semantic_scores(question, fragments, vectorize):
@@ -74,6 +79,9 @@ def question_type(query):
         return '职业'
     if PLACE_WORDS.search(query):
         return '地点'
+    if re.search(r'(?:送|赠|收到|收下|给我买|给我准备|给我带).{0,5}(?:什么|啥)(?:礼物|东西|惊喜)?[呢呀啊吗]?$'
+                 r'|礼物是(?:什么|啥)|(?:生日|送的|给我的)礼物$', query):
+        return '礼物'
     return ''
 
 
@@ -91,9 +99,74 @@ FAMILY = (('父亲', '爸爸', '老爸', '我爸'), ('母亲', '妈妈', '老妈
           ('爷爷', '祖父'), ('奶奶', '祖母'), ('外公', '姥爷'), ('外婆', '姥姥'))
 
 
+GIFT_ACTION = re.compile(
+    r'(?:送给|送了|送我|赠给|赠送|给我买了|给我带了|给我准备了|收到了?|礼物是)(?:给)?(?:我|他|她)?'
+    r'(?:一[份件本个双只盒套条张支把袋枚块台封])?([^,，。！？]{1,12})')
+PLACED_ITEM = re.compile(r'(?:^|[,，。])([^,，。！？]{1,8}?)(?:放在|摆在|藏在|搁在|放到了)')
+OCCASION = re.compile(r'生日|过年|新年|春节|毕业|结婚|纪念日|礼物|惊喜')
+
+
+def nearby(candidates, index, direction):
+    recording, part = candidates[index]
+    for step in range(1, 4):
+        other = index + direction * step
+        if not 0 <= other < len(candidates):
+            break
+        source, neighbor = candidates[other]
+        gap = neighbor.start_ms - part.end_ms if direction > 0 else part.start_ms - neighbor.end_ms
+        if source is not recording or gap > 15000:
+            break
+        yield other, neighbor
+
+
+def gift_sentences(query, candidates, scores):
+    person = next((group for group in FAMILY if any(name in query for name in group)), ())
+    occasion = OCCASION.search(query.replace('礼物', '').replace('惊喜', ''))
+    evidence = {}
+    for index, (_, part) in enumerate(candidates):
+        for sentence in re.findall(r'[^。！？\n]+[。！？]?', part.text):
+            action = GIFT_ACTION.search(sentence)
+            item = action or PLACED_ITEM.search(sentence)
+            if not item or re.search(r'什么|啥|哪里|去哪|？', sentence):
+                continue
+            # 自动转写可能把人物、祝福和物品切成几个短片段。
+            previous = [p.text for _, p in nearby(candidates, index, -1)]
+            context = ''.join(reversed(previous)) + part.text
+            if not action and not OCCASION.search(context):
+                continue
+            if person:
+                lead = context[:context.rfind(sentence) + item.start()]
+                nearest = max(FAMILY, key=lambda group: max(lead.rfind(name) for name in group))
+                if person != nearest or not any(name in lead for name in person):
+                    continue
+            if occasion and occasion.group() not in context:
+                continue
+            if not (person or occasion):
+                if scores is not None and scores[index] < 0.40:
+                    continue
+                if scores is None and not (bigrams(query) & bigrams(normalize_query(context))):
+                    continue
+            evidence[index] = (sentence, item.group(1))
+            if action:
+                break
+    return evidence
+
+
+def gift_detail(candidates, index, item):
+    # 后文必须再次提及该物品并交代其中的内容，不能只凭相邻就推荐。
+    noun = re.sub(r'^(?:新的?|旧的?|那只|这个|一个|这份)', '', item)
+    if not noun:
+        return None
+    for other, part in nearby(candidates, index, 1):
+        for sentence in re.findall(r'[^。！？\n]+[。！？]?', part.text):
+            if noun in sentence and re.search(r'[里内中].{0,6}[装塞藏放夹有包]', sentence):
+                return other, sentence
+    return None
+
+
 def supporting_sentences(query, candidates, scores, vectorize):
     kind = question_type(query)
-    if not kind:
+    if kind not in CLUES:
         return kind, {}
     person = next((group for group in FAMILY if any(name in query for name in group)), ())
     topic = PLACE_WORDS.sub(' ', query)
@@ -140,7 +213,7 @@ def find_fragments(question, recordings):
 
 def search_upload(question, parts, vectors):
     # 私人原稿和句子向量仅在当前请求中使用，不进公开素材的进程缓存。
-    candidates = [(None, UploadFragment(i, part['text'], vector, format_time(part['start_ms'])))
+    candidates = [(None, UploadFragment(i, part['text'], vector, part['start_ms'], part['end_ms']))
                   for i, (part, vector) in enumerate(zip(parts, vectors, strict=True))]
     return rank_fragments(question, candidates, vectorize=encode_texts)
 
@@ -161,6 +234,7 @@ def rank_fragments(question, candidates, *, vectorize):
         scores = None
         kind, evidence = supporting_sentences(query, candidates, scores, vectorize)
 
+    gifts = gift_sentences(query, candidates, scores) if kind == '礼物' else {}
     pairs = bigrams(query)
     ranked = []
     broad = []
@@ -173,7 +247,11 @@ def rank_fragments(question, candidates, *, vectorize):
         similarity = scores[index] if scores is not None else 0.0
         keyword_share = max(map(len, keywords), default=0) / len(query)
         sentence = ''
-        if index in evidence:
+        if index in gifts:
+            sentence = gifts[index][0]
+        elif kind == '礼物' and not exact:
+            continue
+        elif index in evidence:
             sentence_score, sentence = evidence[index]
             similarity = 0.8 * sentence_score + 0.2 * similarity
         elif not exact and (kind == '金额' or (evidence and similarity < 0.60)):
@@ -199,8 +277,17 @@ def rank_fragments(question, candidates, *, vectorize):
         else:
             reason = '语义匹配'
         score = similarity + 0.12 * overlap + 0.05 * keyword_share
-        ranked.append(((query == text, exact, score), Hit(recording, part, reason, sentence)))
+        ranked.append(((query == text, exact, score), index, Hit(recording, part, reason, sentence)))
 
     ranked.sort(key=lambda item: item[0], reverse=True)
-    hits = [hit for _, hit in ranked[:MAX_RESULTS]] or broad[:MAX_RESULTS]
+    hits = [hit for _, _, hit in ranked[:MAX_RESULTS]] or broad[:MAX_RESULTS]
+    if ranked and ranked[0][1] in gifts:
+        first = ranked[0][1]
+        detail = gift_detail(candidates, first, gifts[first][1])
+        if detail and detail[0] not in gifts:
+            other, sentence = detail
+            recording, part = candidates[other]
+            if not any(hit.fragment is part for hit in hits):
+                hits.insert(1, Hit(recording, part, '后续补充', sentence))
+                hits = hits[:MAX_RESULTS]
     return hits, scores is None

@@ -7,7 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from street_archive.models import Recording, Segment
-from .fragment_search import temporary_vectors
+from .fragment_search import search_upload, temporary_vectors
 from .recording_tools import ToolError
 
 
@@ -191,3 +191,37 @@ class HybridSearchTests(TestCase):
             self.part.refresh_from_db()
             self.assertEqual(self.part.vector, [1., 0.])
             self.assertFalse(self.market.segments.filter(vector__isnull=False).exists())
+
+
+class GiftSearchTests(TestCase):
+    def test_story_distinguishes_gift_from_birthday_background(self):
+        def search(question):
+            return self.client.get(reverse('fragment_search'), {'recording': 'alley-phone', 'q': question})
+
+        with patch('config.fragment_search.semantic_scores', return_value=[0.1] * 6 + [0.71, 0.54, 0.4] + [0.1] * 3):
+            response = search('生日那天爸爸送了我什么')
+            self.assertEqual([h.fragment.slug for h in response.context['matches']], ['note', 'shoes'])
+            self.assertContains(response, '<mark>新鞋放在衣柜顶上。</mark>')
+            self.assertContains(response, '后续补充')
+            self.assertContains(search('生日那天妈妈送了我什么'), '没找到相关片段')
+            self.assertEqual(search('生日那天发生了什么').context['matches'][0].fragment.slug, 'missed')
+
+    def test_upload_follows_split_sentences_but_ignores_unrelated_and_distant_clips(self):
+        parts = [{'start_ms': i * 3000, 'end_ms': i * 3000 + 2500, 'text': text} for i, text in enumerate([
+            '毕业时，妈妈特意赶了回来。', '妈妈送给我一本相册。', '桌子里藏着备用钥匙。', '相册里夹着全家福。'])]
+        with patch('config.fragment_search.semantic_scores', return_value=[0.8, 0.5, 0.3, 0.2]):
+            hits, _ = search_upload('毕业时母亲送了我什么', parts, [[1.0]] * 4)
+            self.assertEqual([h.fragment.index for h in hits], [1, 3])
+            parts[3].update(start_ms=45000, end_ms=48000)
+            hits, _ = search_upload('毕业时母亲送了我什么', parts, [[1.0]] * 4)
+            self.assertEqual([h.fragment.index for h in hits], [1])
+
+    def test_supplement_must_belong_to_the_same_recording(self):
+        for text in ['爷爷送了我一个书包。', '书包里装着两支铅笔。']:
+            recording = Recording.objects.create(title='回忆', status='published')
+            recording.segments.create(slug='part', text=text, start_ms=0, end_ms=5000)
+        with patch('config.fragment_search.semantic_scores', side_effect=ToolError('offline')), \
+                self.assertLogs('config.fragment_search', level='WARNING'):
+            response = self.client.get(reverse('fragment_search'), {'q': '爷爷送了我什么'})
+        self.assertContains(response, '爷爷送了我一个书包。')
+        self.assertNotContains(response, '两支铅笔')
