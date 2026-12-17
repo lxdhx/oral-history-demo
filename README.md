@@ -20,6 +20,8 @@
 
 ## 答辩准备
 
+先看[完整答辩学习手册](docs/DEFENSE_STUDY_GUIDE.md)，它按“网站做什么、为什么改、怎么实现、怎么验证、老师怎么问”解释项目。再看[开场白与三分钟演示](docs/DEFENSE_SEARCH.md)。
+
 先看[开场白与三分钟演示](docs/DEFENSE_SEARCH.md)，再按老师的提问查阅[检索改进过程](docs/DEFENSE_SEARCH.md#检索改进过程)、[系统设计与工作量](docs/DEFENSE_SEARCH.md#系统设计与工作量)和[测试结果与局限](docs/DEFENSE_SEARCH.md#测试结果与局限)。各版本遇到的问题、实现方法与验证记录见[更新记录](docs/CHANGELOG.md)。
 
 ## 街巷素材管理
