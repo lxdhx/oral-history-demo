@@ -225,3 +225,59 @@ class GiftSearchTests(TestCase):
             response = self.client.get(reverse('fragment_search'), {'q': '爷爷送了我什么'})
         self.assertContains(response, '爷爷送了我一个书包。')
         self.assertNotContains(response, '两支铅笔')
+
+
+class JudgementSearchTests(TestCase):
+    def test_evidence_beats_shared_words_but_not_a_measurement_question(self):
+        import numpy as np
+
+        scores = [0.49, 0.54, 0.1, 0.71] + [0.1] * 8
+        with patch('config.fragment_search.semantic_scores', return_value=scores), \
+                patch('config.fragment_search.encode_parts', side_effect=lambda parts: [[0.6, 0.8]] * len(parts)), \
+                patch('config.fragment_search.embed', side_effect=lambda texts: np.array([[1., 0.]] * len(texts))):
+            for question in ('老师傅怎么知道有没有客人？', '师傅如何判断有人进门？', '师傅靠什么发现客人？',
+                             '他听到什么才知道有人来了？'):
+                with self.subTest(question=question):
+                    response = self.client.get('/search/', {'recording': 'tailor-shop', 'q': question})
+                    self.assertEqual([h.fragment.slug for h in response.context['matches']], ['curtain'])
+                    self.assertContains(response, '<mark>风一吹，两枚铜钱碰在一起响，师傅听见动静，就知道有人进门了。</mark>')
+            response = self.client.get('/search/', {'recording': 'tailor-shop', 'q': '老师傅怎么量客人的尺寸？'})
+            self.assertEqual(response.context['matches'][0].fragment.slug, 'measure')
+
+    def test_upload_compares_the_conclusion_before_ranking_sentences(self):
+        import numpy as np
+
+        parts = [{'start_ms': 0, 'end_ms': 2000, 'text': '护士听到铃声，就知道病人醒了。'},
+                 {'start_ms': 2000, 'end_ms': 5000, 'text': '护士看到指示灯闪烁，就知道电池快没电了。'}]
+        vectors = {'病人醒了': [0., 1.], '电池快没电了': [1., 0.]}
+
+        def encode(rows):
+            return [vectors.get(row['text'], [0.6, 0.8]) for row in rows]
+
+        with patch('config.fragment_search.semantic_scores', return_value=[0.83, 0.45]), \
+                patch('config.fragment_search.encode_parts', side_effect=encode), \
+                patch('config.fragment_search.embed', side_effect=lambda texts: np.array([[1., 0.]] * len(texts))):
+            hits, _ = search_upload('护士根据什么判断电量不足？', parts, [[1.]] * 2)
+        self.assertEqual([h.fragment.index for h in hits], [1])
+        self.assertEqual(hits[0].sentence, parts[1]['text'])
+
+    def test_no_evidence_keeps_the_normal_semantic_result(self):
+        parts = [{'start_ms': 0, 'end_ms': 2000, 'text': '地上的脚印暴露了他的行踪。'},
+                 {'start_ms': 2000, 'end_ms': 4000, 'text': '大家在门口整理衣服。'}]
+        with patch('config.fragment_search.semantic_scores', side_effect=[[0.63, 0.70], [0.59, 0.37]]):
+            hits, _ = search_upload('大家怎么发现他来过？', parts, [[1.]] * len(parts))
+        self.assertEqual([h.fragment.index for h in hits], [0])
+        self.assertEqual(hits[0].sentence, '')
+
+    def test_text_only_checks_the_event_and_preserves_exact_phrases(self):
+        parts = [{'start_ms': i * 3000, 'end_ms': i * 3000 + 2500, 'text': text} for i, text in enumerate([
+            '看到乌云，就知道快下雨了。', '听到响声，我也不知道快下雨了。', '听到汽笛，才知道船靠岸了。',
+            '谁知道快下雨了？'])]
+        with patch('config.fragment_search.semantic_scores', side_effect=ToolError('offline')), \
+                self.assertLogs('config.fragment_search', level='WARNING'):
+            hits, text_only = search_upload('你怎么知道快下雨了？', parts, [[1.]] * len(parts))
+            self.assertTrue(text_only)
+            self.assertEqual([h.fragment.index for h in hits], [0])
+            parts.append({'start_ms': 13000, 'end_ms': 15000, 'text': '你怎么知道快下雨了？'})
+            hits, _ = search_upload('你怎么知道快下雨了？', parts, [[1.]] * len(parts))
+            self.assertEqual(hits[0].reason, '原文匹配')

@@ -8,6 +8,7 @@ from .recording_tools import QUERY_PREFIX, ToolError, embed, encode_parts
 
 logger = logging.getLogger(__name__)
 MIN_SIMILARITY = 0.50
+MIN_CONCLUSION_SIMILARITY = 0.55
 MAX_RESULTS = 5
 
 
@@ -79,6 +80,8 @@ def question_type(query):
         return '职业'
     if PLACE_WORDS.search(query):
         return '地点'
+    if JUDGEMENT_QUESTION.search(query):
+        return '判断依据'
     if re.search(r'(?:送|赠|收到|收下|给我买|给我准备|给我带).{0,5}(?:什么|啥)(?:礼物|东西|惊喜)?[呢呀啊吗]?$'
                  r'|礼物是(?:什么|啥)|(?:生日|送的|给我的)礼物$', query):
         return '礼物'
@@ -86,7 +89,13 @@ def question_type(query):
 
 
 PLACE_WORDS = re.compile(r'哪里|哪儿|什么地方|什么位置|在哪|哪能|哪有|何处')
+JUDGEMENT_QUESTION = re.compile(
+    r'(?:(?:怎么(?:样)?|如何|怎样)(?:才能|能|才|会)?|(?:凭|靠|根据|通过|从|听到|看到|听见|看见)什么.{0,8}?)'
+    r'(?:知道|判断|发现|辨别|看出|认出|确定)(?:出|了)?')
 CLUES = {
+    '判断依据': re.compile(
+        r'(?:听见|听到|听着|看见|看到|闻到|摸到|发现|根据|凭|靠|通过|一听|一看|声音|动静|气味|迹象|响)'
+        r'.{0,24}?(?:知道|判断出?|发现|辨别出?|认出|看出|确定|说明|表明)(?P<result>[^，,。！？]+)'),
     '地点': re.compile(
         r'(?:[里内上旁边下口外前后楼站店街路村巷]|附近|对面)[，,]?(?:以前|原来|现在|曾经|还|就|新)?'
         r'(?:有|设|装了|放着|摆着|可以|能)|位于|就在|放在|挂在|坐落在|开在'),
@@ -164,17 +173,36 @@ def gift_detail(candidates, index, item):
     return None
 
 
-def supporting_sentences(query, candidates, scores, vectorize):
-    kind = question_type(query)
+def judgement_target(query):
+    match = JUDGEMENT_QUESTION.search(query)
+    target = query[match.end():].rstrip('呢吗呀啊')
+    target = re.sub(r'^有没有', '有', target)
+    return target if len(target) >= 2 else ''
+
+
+def supporting_sentences(query, candidates, scores, vectorize, kind, target):
     if kind not in CLUES:
-        return kind, {}
+        return {}
     person = next((group for group in FAMILY if any(name in query for name in group)), ())
-    topic = PLACE_WORDS.sub(' ', query)
-    topic = bigrams(re.sub(r'可以|以前|之前|后来|现在|原来|当时|什么|请问|放在|挂在|摆在|多少钱', ' ', topic))
+    if kind == '判断依据':
+        if not target:
+            return {}
+        topic = bigrams(target)
+    else:
+        topic = PLACE_WORDS.sub(' ', query)
+        topic = bigrams(re.sub(r'可以|以前|之前|后来|现在|原来|当时|什么|请问|放在|挂在|摆在|多少钱', ' ', topic))
     sentences = []
     for index, (_, part) in enumerate(candidates):
         for sentence in re.findall(r'[^。！？\n]+[。！？]?', part.text):
-            if not CLUES[kind].search(sentence):
+            clue = CLUES[kind].search(sentence)
+            if not clue:
+                continue
+            if target:
+                if re.search(r'怎么|如何|怎样|不知|没(?:有)?(?:听|看|发现)|无法判断|[?？]', sentence):
+                    continue
+                result = normalize_query(clue['result'])
+                if result and (scores is not None or topic & bigrams(result)):
+                    sentences.append((index, sentence, result))
                 continue
             if kind == '职业' and person and not any(name in sentence for name in person):
                 continue
@@ -182,11 +210,11 @@ def supporting_sentences(query, candidates, scores, vectorize):
             if kind == '地点' and not shared:
                 continue
             if shared or (kind == '职业' and person) or (scores is not None and scores[index] >= MIN_SIMILARITY):
-                sentences.append((index, sentence))
+                sentences.append((index, sentence, ''))
 
     evidence = {}
     if not sentences:
-        return kind, evidence
+        return evidence
     if scores is not None:
         import numpy as np
 
@@ -194,16 +222,24 @@ def supporting_sentences(query, candidates, scores, vectorize):
         if len(sentences) > 64:
             sentences.sort(key=lambda item: scores[item[0]], reverse=True)
             sentences = sentences[:64]
-        vectors = vectorize(tuple(text for _, text in sentences))
+        if target:
+            # 先比较要判断的事情，避免同一人物谈到别的事也被当成依据。
+            conclusions = vectorize(tuple(result for _, _, result in sentences))
+            agreement = np.asarray(conclusions, dtype=np.float32) @ embed([target])[0]
+            sentences = [item for item, score in zip(sentences, agreement, strict=True)
+                         if score >= MIN_CONCLUSION_SIMILARITY]
+            if not sentences:
+                return {}
+        vectors = vectorize(tuple(text for _, text, _ in sentences))
         similarities = np.asarray(vectors, dtype=np.float32) @ embed([QUERY_PREFIX + query, query]).mean(axis=0)
     else:
         similarities = [0.0] * len(sentences)
-    for (index, sentence), similarity in zip(sentences, similarities, strict=True):
+    for (index, sentence, _), similarity in zip(sentences, similarities, strict=True):
         if scores is not None and max(similarity, scores[index]) < (0.36 if kind == '地点' else 0.42):
             continue
         if index not in evidence or similarity > evidence[index][0]:
             evidence[index] = (float(similarity), sentence)
-    return kind, evidence
+    return evidence
 
 
 def find_fragments(question, recordings):
@@ -226,15 +262,22 @@ def rank_fragments(question, candidates, *, vectorize):
         return [], False
     if not candidates:
         return [], False
+    kind = question_type(query)
+    target = judgement_target(query) if kind == '判断依据' else ''
+    target_scores = None
     try:
-        scores = semantic_scores(question, [part for _, part in candidates], vectorize)
-        kind, evidence = supporting_sentences(query, candidates, scores, vectorize)
+        fragments = [part for _, part in candidates]
+        scores = semantic_scores(question, fragments, vectorize)
+        evidence = supporting_sentences(query, candidates, scores, vectorize, kind, target)
+        if target and not evidence:
+            target_scores = semantic_scores(target, fragments, vectorize)
     except (ToolError, ImportError, OSError, RuntimeError, ValueError, TypeError) as exc:
         logger.warning('Semantic search unavailable (%s)', type(exc).__name__)
         scores = None
-        kind, evidence = supporting_sentences(query, candidates, scores, vectorize)
+        evidence = supporting_sentences(query, candidates, scores, vectorize, kind, target)
 
     gifts = gift_sentences(query, candidates, scores) if kind == '礼物' else {}
+    require_evidence = kind == '金额' or (kind == '判断依据' and bool(evidence))
     pairs = bigrams(query)
     ranked = []
     broad = []
@@ -254,7 +297,9 @@ def rank_fragments(question, candidates, *, vectorize):
         elif index in evidence:
             sentence_score, sentence = evidence[index]
             similarity = 0.8 * sentence_score + 0.2 * similarity
-        elif not exact and (kind == '金额' or (evidence and similarity < 0.60)):
+        elif not exact and (require_evidence or (evidence and similarity < 0.60)):
+            continue
+        elif target_scores is not None and not (exact or alias) and target_scores[index] < MIN_SIMILARITY:
             continue
         elif scores is None:
             if not (exact or alias or keywords or overlap >= 0.5):
