@@ -21,7 +21,8 @@
   </p>{% endif %}
   {% if searched %}
   <section class="fragment-results" aria-labelledby="results-title">
-    <h2 id="results-title">搜索结果</h2>
+    <div class="results-heading"><div><p class="eyebrow">检索完成</p><h2 id="results-title">搜索结果</h2></div><span class="result-count">{{ matches|length }} 条相关片段</span></div>
+    {% if selected %}<p class="search-summary">当前范围 · 《{{ selected.title }}》</p>{% else %}<p class="search-summary">当前范围 · 全部已发布录音</p>{% endif %}
     {% if text_only %}<p class="result-note" role="status">语义搜索暂时不可用，当前仅按原文和关键词查找。可以试试录音里出现过的词。</p>{% endif %}
     {% for match in matches %}
     <article class="fragment-card">

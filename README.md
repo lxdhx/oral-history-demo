@@ -20,6 +20,8 @@
 
 试试在《裁缝铺的蓝布帘》中搜“老师傅怎么知道有没有客人？”，第一段会高亮铜钱声与有人进门的关系。换成“老师傅怎么量客人的尺寸？”时，首条是 00:44.82 的软尺片段。见[答辩示例](docs/DEFENSE_SEARCH.md#裁缝铺案例)和[检索历次改动](docs/DEFENSE_STUDY_GUIDE.md#67-如何把历次检索改动讲成一个完整过程)。
 
+公开检索和个人上传共用相邻句检索与主题问法扩展。试搜「谁开车」，播放 00:15.94 左右老许从驾驶室下来的片段。它提供间接线索。对于家庭、工作和居住等问题，程序会生成几种等价问法，再从原句中寻找线索。重排需要额外的本地模型，详见[安装与自检](docs/SETUP.md#5-模型与-ai-自检)和[67 题对照](docs/SEARCH_EVALUATION.md#相邻句检索与重排)。
+
 ## 答辩准备
 
 先看[完整答辩学习手册](docs/DEFENSE_STUDY_GUIDE.md)，它按“网站做什么、为什么改、怎么实现、怎么验证、老师怎么问”解释项目。再看[开场白与三分钟演示](docs/DEFENSE_SEARCH.md)。
@@ -41,7 +43,7 @@
 
 打开 [录音工具](http://127.0.0.1:8000/tools/)，上传一段有中文讲话的 16 位 PCM WAV（最长 5 分钟、最大 30 MB）。转写完成后可以看完整转写稿，点击原稿时间试听该段，或用一句话搜索相关内容。每条结果带原录音起始时间，可直接播放片段并回到转写稿查看上下文。
 
-后台在本机用 faster-whisper 转写，再用 BGE 给文字片段和提问计算相似度。个人录音仅搜索当前会话的转写稿。公开素材可附加校订过的原稿和关键词，自动转写的错字与分段差异会影响定位结果。见[同稿和真实上传对比](docs/SEARCH_EVALUATION.md#统一检索后的验证)。首次处理会加载两个模型；短录音也可能出现识别错字或检索偏差。每个浏览器会话保留一段，上传新录音成功后替换旧结果；也可以手动清除。录音不会进入公开的街巷素材库，详见[配置指南](docs/SETUP.md#5-模型与-ai-自检)。
+后台在本机用 faster-whisper 转写，再用 BGE 给文字片段和提问计算相似度。个人录音仅搜索当前会话的转写稿。公开素材可附加校订过的原稿和关键词，自动转写的错字与分段差异会影响定位结果。见[同稿和真实上传对比](docs/SEARCH_EVALUATION.md#统一检索后的验证)。首次处理会加载转写和向量模型，首次需要重排时再加载可选的第三个模型；短录音也可能出现识别错字或检索偏差。每个浏览器会话保留一段，上传新录音成功后替换旧结果；也可以手动清除。录音不会进入公开的街巷素材库，详见[配置指南](docs/SETUP.md#5-模型与-ai-自检)。
 
 ## 配置与启动
 
@@ -57,10 +59,11 @@
 
 ## AI 模型
 
-首页、管理后台和内置演示可在没有模型的情况下浏览。街巷后台生成转写稿需要 faster-whisper，发布时用 BGE 为转写稿建立语义索引。街巷搜索用 BGE 比较提问和全部候选片段。模型不可用时，页面会提示当前仅按文字查找。使用独立录音工具或运行 AI 自检时同样需要这两套模型。将以下模型文件放入项目根目录的 models 文件夹。模型使用 CPU，无需 CUDA、在线 API 或独立安装 FFmpeg。
+首页、管理后台和内置演示可在没有模型的情况下浏览。街巷后台生成转写稿需要 faster-whisper，发布时用 BGE 为转写稿建立语义索引。街巷搜索用 BGE 比较提问和全部候选片段。模型不可用时，页面会提示当前仅按文字查找。使用独立录音工具或运行 AI 自检时同样需要这三套模型。将以下模型文件放入项目根目录的 models 文件夹。模型使用 CPU，无需 CUDA、在线 API 或独立安装 FFmpeg。
 
 - [Systran/faster-whisper-base](https://huggingface.co/Systran/faster-whisper-base/tree/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66)：将 config.json、model.bin、tokenizer.json、vocabulary.txt 放入 models/faster-whisper-base/。用于录音转写与时间戳提取。
 - [Xenova/bge-small-zh-v1.5](https://huggingface.co/Xenova/bge-small-zh-v1.5/tree/75c43b069aac4d136ba6bc1122f995fedcfd2781)：将 tokenizer.json 和 onnx/model_quantized.onnx 放入 models/bge-small-zh-v1.5/，保留 onnx 子目录。用于中文语义检索。
+- 可选重排模型 Xenova/bge-reranker-base。下载 [tokenizer.json](https://huggingface.co/Xenova/bge-reranker-base/resolve/280bcc27a84e0b898c251e06fddb25171bd9b101/tokenizer.json) 和 [onnx/model_quantized.onnx](https://huggingface.co/Xenova/bge-reranker-base/resolve/280bcc27a84e0b898c251e06fddb25171bd9b101/onnx/model_quantized.onnx)，放到 `models/bge-reranker-base/` 下，保留 `onnx` 子目录。缺少它时继续使用原有混合检索。
 
 ~~~powershell
 ./.venv/Scripts/python.exe -X utf8 scripts/check_environment.py

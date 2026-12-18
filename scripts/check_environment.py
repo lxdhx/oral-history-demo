@@ -1,5 +1,7 @@
 from pathlib import Path
 import argparse
+import os
+import sys
 
 import django
 import numpy as np
@@ -45,6 +47,21 @@ def check_search():
     print(f'语义检索通过：{texts[1 + best]}（相似度 {scores[best]:.3f}）')
 
 
+def check_reranker():
+    sys.path.insert(0, str(ROOT))
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
+    from config import reranker
+    from django.conf import settings
+
+    if not settings.SEARCH_RERANK_ENABLED or not (reranker.WEIGHTS.is_file() and reranker.TOKENIZER.is_file()):
+        print('未启用可选重排模型，使用基础检索。请检查模型文件和 SEARCH_RERANK_ENABLED。')
+        return
+    scores = reranker.pair_scores('在哪里领米？', ['大家去粮站领米。', '小朋友在河边看龙舟。'])
+    if scores[0] <= scores[1]:
+        raise RuntimeError('重排自检失败，请核对模型文件。')
+    print('相邻句检索所需的重排模型通过自检。')
+
+
 def check_transcription(audio):
     model = WhisperModel(str(ROOT / 'models' / 'faster-whisper-base'),
                          device='cpu', compute_type='int8', local_files_only=True)
@@ -63,4 +80,5 @@ if __name__ == '__main__':
     args = parser.parse_args()
     print(f'Django {django.get_version()}（此脚本仅验证 AI 模型）')
     check_search()
+    check_reranker()
     check_transcription(args.audio)

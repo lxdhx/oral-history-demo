@@ -11,8 +11,14 @@ from .recording_tool_views import recording_tool, tool_audio
 def home(request):
     recordings = published_recordings()
     featured = recordings.filter(slug='east-street').first()
+    segment_count = sum(recording.segments.count() for recording in recordings)
+    duration_seconds = sum(recording.duration_seconds for recording in recordings)
+    minutes, seconds = divmod(duration_seconds, 60)
     return render(request, 'home.html', {
-        'recording_count': recordings.count(), 'featured': featured,
+        'recordings': recordings, 'recording_count': recordings.count(),
+        'segment_count': segment_count,
+        'total_duration': f'{minutes}分{seconds:02d}秒',
+        'featured': featured,
         'excerpt': featured.segments.filter(slug='grain').first() if featured else None,
     })
 

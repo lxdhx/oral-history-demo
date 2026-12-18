@@ -11,7 +11,11 @@
   {% if recording %}
   {% include "recording_picker.html" %}
   <article class="transcript" aria-labelledby="sample-title">
-    <h2 id="sample-title">{{ recording.title }}</h2>
+    <div class="transcript-heading">
+      <div><p class="eyebrow">带时间原稿</p><h2 id="sample-title">{{ recording.title }}</h2></div>
+      <span class="transcript-count">{{ recording.segments.count }} 段</span>
+    </div>
+    <p class="transcript-note">点击左侧时间，可以回听对应的原声片段。</p>
     <ol class="transcript-parts">
       {% for fragment in recording.segments.all %}
       <li id="part-{{ fragment.slug }}"><span class="time-label">{{ fragment.time_label }}</span><p>{{ fragment.text }}</p></li>

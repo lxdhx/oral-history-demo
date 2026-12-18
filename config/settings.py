@@ -11,6 +11,7 @@ SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY') or get_random_secret_key()
 
 # Local development only.
 DEBUG = True
+SEARCH_RERANK_ENABLED = os.getenv('SEARCH_RERANK_ENABLED', '1') != '0'
 
 ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 

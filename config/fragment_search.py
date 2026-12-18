@@ -4,6 +4,9 @@ import logging
 import re
 from unicodedata import normalize
 
+from django.conf import settings
+
+from . import query_expansion, reranker
 from .recording_tools import QUERY_PREFIX, ToolError, embed, encode_parts
 
 logger = logging.getLogger(__name__)
@@ -24,6 +27,7 @@ class Hit:
     fragment: object
     reason: str
     sentence: str = ''
+    indirect: bool = False
 
     @property
     def highlighted_text(self):
@@ -242,6 +246,74 @@ def supporting_sentences(query, candidates, scores, vectorize, kind, target):
     return evidence
 
 
+def boundary_text(candidates, index):
+    current = candidates[index][1]
+    previous = next(nearby(candidates, index, -1), None)
+    sentences = r'[^。！？\n]+[。！？]?'
+    first = re.search(sentences, current.text)
+    if not previous or not first:
+        return ''
+    ending = re.findall(sentences, previous[1].text)
+    return ending[-1][-64:] + first.group()[:96] if ending else ''
+
+
+def refine(question, query, candidates, scores, vectorize, ranked, evidence):
+    import numpy as np
+
+    top = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)[:6]
+    original = [candidates[i][1].text for i in top]
+    direct = reranker.pair_scores(question, original)
+    best = max(range(len(top)), key=direct.__getitem__)
+    baseline = [hit for _, _, hit in ranked]
+    if evidence and direct[best] < 3.0:
+        return baseline
+
+    # 自动转写可能把背景和回答切成两个很短的片段。
+    following = next(nearby(candidates, top[best], 1), None)
+    expand = direct[best] >= 0 and scores[top[best]] < MIN_SIMILARITY
+    if expand and following and following[0] not in top:
+        top.append(following[0])
+    windows = [boundary_text(candidates, i) for i in top]
+    passages = [window or candidates[i][1].text.split('。')[0] + '。' for i, window in zip(top, windows)]
+    vectors = np.asarray(vectorize(tuple(passages)), dtype=np.float32)
+    context = vectors @ embed([QUERY_PREFIX + question, question]).mean(axis=0)
+    joined = reranker.pair_scores(question, passages)
+
+    chosen = None
+    reason = '上下文线索'
+    order = sorted(range(len(top)), key=joined.__getitem__, reverse=True)
+    for pos in order if expand else order[:1]:
+        gain = context[pos] - scores[top[pos]]
+        if not windows[pos] or context[pos] < 0.50 or gain < 0.04 or joined[pos] < 0:
+            continue
+        if joined[pos] > direct[best] or (expand and gain >= 0.10 and joined[pos] >= direct[best] - 1):
+            chosen = pos
+            break
+    if chosen is None and direct[best] >= 0 and scores[top[best]] >= 0.45:
+        chosen = best
+        reason = '语义重排'
+    if chosen is None and not ranked and len(top) > 1:
+        first, second = np.argsort(-context)[:2]
+        if (3 <= len(query) <= 4 and windows[first] and scores[top[first]] >= 0.40
+                and context[first] >= 0.38 and (first == best or context[first] - context[second] >= 0.05)):
+            chosen = first
+        elif first == best == 0 and scores[top[best]] >= 0.48 and context[best] >= 0.50:
+            chosen = best
+
+    if chosen is None:
+        if (ranked and ranked[0][1] in top and scores[top[0]] < 0.55
+                and max(direct + joined) < -2.0):
+            return []
+        return baseline
+
+    index = top[chosen]
+    recording, part = candidates[index]
+    existing = next((hit for _, i, hit in ranked if i == index), None)
+    primary = existing or Hit(recording, part, reason)
+    return [primary] + [hit for _, i, hit in ranked if i != index]
+
+
+
 def find_fragments(question, recordings):
     candidates = [(row, part) for row in recordings for part in row.segments.all()]
     return rank_fragments(question, candidates, vectorize=temporary_vectors)
@@ -262,6 +334,9 @@ def rank_fragments(question, candidates, *, vectorize):
         return [], False
     if not candidates:
         return [], False
+    enabled = settings.SEARCH_RERANK_ENABLED and reranker.WEIGHTS.is_file() and reranker.TOKENIZER.is_file()
+    if enabled and len(query) <= 4:
+        question = question.strip().rstrip('？?。！!')
     kind = question_type(query)
     target = judgement_target(query) if kind == '判断依据' else ''
     target_scores = None
@@ -326,6 +401,24 @@ def rank_fragments(question, candidates, *, vectorize):
 
     ranked.sort(key=lambda item: item[0], reverse=True)
     hits = [hit for _, _, hit in ranked[:MAX_RESULTS]] or broad[:MAX_RESULTS]
+    topic = query_expansion.topic_for(query) if scores is not None else None
+    protected = kind in ('金额', '礼物', '判断依据', '职业') and topic is None
+    if ranked:
+        first = ranked[0][2].fragment
+        protected |= ranked[0][0][1] or query in first.terms or query in first.fallback_terms
+    if topic and not protected:
+        try:
+            related = query_expansion.expand(query, topic, candidates, scores, vectorize)
+            if related or topic in (query_expansion.FAMILY, query_expansion.DESCENDANTS, query_expansion.HOUSEHOLD):
+                return [Hit(*candidates[i], '扩展检索', sentence, indirect)
+                        for i, sentence, indirect in related[:MAX_RESULTS]], False
+        except (ToolError, ImportError, OSError, RuntimeError, ValueError, TypeError) as exc:
+            logger.warning('Query expansion unavailable (%s)', type(exc).__name__)
+    if enabled and scores is not None and not protected:
+        try:
+            hits = refine(question, query, candidates, scores, vectorize, ranked, evidence)[:MAX_RESULTS]
+        except (ToolError, ImportError, OSError, RuntimeError, ValueError, TypeError) as exc:
+            logger.warning('Reranking unavailable (%s)', type(exc).__name__)
     if ranked and ranked[0][1] in gifts:
         first = ranked[0][1]
         detail = gift_detail(candidates, first, gifts[first][1])
@@ -335,4 +428,6 @@ def rank_fragments(question, candidates, *, vectorize):
             if not any(hit.fragment is part for hit in hits):
                 hits.insert(1, Hit(recording, part, '后续补充', sentence))
                 hits = hits[:MAX_RESULTS]
+    if not topic and not protected and query_expansion.asks_about_someone_else(query):
+        hits = [hit for hit in hits if re.search(query_expansion.MARRIAGE, hit.fragment.text)]
     return hits, scores is None

@@ -127,3 +127,45 @@ body > footer { margin-top: auto; border-top: 1px solid var(--line); color: var(
   .sample-cover { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Content presentation layer */
+.feature-number { align-self: flex-end; color: #b79469; font: 700 25px/1 "Songti SC", SimSun, serif; }
+.archive-overview, .archive-catalog, .workflow { padding-block: clamp(42px, 6vw, 78px); border-top: 1px solid var(--line); }
+.overview-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.overview-grid > div { display: grid; gap: 5px; padding: 21px 22px; border: 1px solid #d9d4c5; border-radius: 12px; background: #efe9da; }
+.overview-grid strong { color: var(--green); font: 700 clamp(28px, 4vw, 42px)/1 "Songti SC", SimSun, serif; }
+.overview-grid span, .catalog-meta { color: var(--muted); font-size: 13px; }
+.section-heading-inline { display: flex; align-items: end; justify-content: space-between; gap: 20px; }
+.catalog-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.catalog-card { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 17px; padding: 22px; border: 1px solid var(--line); border-radius: 13px; background: #fcfaf4; }
+.catalog-index { color: #b79469; font: 700 25px/1 "Songti SC", SimSun, serif; }
+.catalog-card h3 { margin-top: 7px; font-size: 22px; }
+.catalog-card > div:last-child > p:not(.catalog-meta) { margin: 9px 0 0; color: var(--muted); font-size: 14px; line-height: 1.75; }
+.catalog-card .story-link { margin-top: 11px; }
+.workflow { padding-bottom: clamp(48px, 7vw, 90px); }
+.workflow-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-top: 1px solid #cfc8b6; }
+.workflow-grid > div { position: relative; padding: 22px 24px 10px 0; }
+.workflow-grid > div + div { padding-left: 24px; border-left: 1px solid #cfc8b6; }
+.workflow-grid span { color: var(--clay); font-size: 12px; font-weight: 700; letter-spacing: .1em; }
+.workflow-grid h3 { margin-top: 17px; font-size: 21px; }
+.workflow-grid p { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.sample-meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 13px 0 14px; }
+.sample-meta span, .result-count, .transcript-count { padding: 5px 10px; border-radius: 999px; color: var(--green); background: #e7ebe1; font-size: 12px; font-weight: 700; }
+.transcript-heading, .results-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
+.transcript-heading .eyebrow, .results-heading .eyebrow { margin-bottom: 7px; }
+.transcript-note, .search-summary { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.results-heading h2 { margin-top: 0; }
+.tool-steps { display: grid; grid-template-columns: repeat(3, 1fr); margin: 24px 0 18px; border: 1px solid var(--line); border-radius: 12px; background: #efe9da; overflow: hidden; }
+.tool-step { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; padding: 15px 17px; }
+.tool-step + .tool-step { border-left: 1px solid var(--line); }
+.tool-step span { grid-row: span 2; color: var(--clay); font: 700 19px/1 "Songti SC", SimSun, serif; }
+.tool-step strong { font-size: 14px; }
+.tool-step small { color: var(--muted); font-size: 12px; }
+@media (max-width: 660px) {
+  .feature-grid, .spotlight, .archive-notes, .catalog-grid, .overview-grid, .workflow-grid { grid-template-columns: 1fr; }
+  .section-heading-inline, .transcript-heading, .results-heading { align-items: start; flex-direction: column; }
+  .workflow-grid > div + div { padding-left: 0; border-left: 0; border-top: 1px solid #cfc8b6; }
+  .workflow-grid > div { padding: 19px 0; }
+  .tool-steps { grid-template-columns: 1fr; }
+  .tool-step + .tool-step { border-left: 0; border-top: 1px solid var(--line); }
+}

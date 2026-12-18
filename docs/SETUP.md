@@ -74,7 +74,7 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 
 1. 登录并打开 [街巷素材管理](http://127.0.0.1:8000/admin/street_archive/recording/)，点「上传草稿」，或在控制台点「上传草稿」。
 2. 填标题、主题和简介，上传 `samples/morning-market.wav`，点「保存并继续编辑」。确认用访客窗口打开「听录音」仍找不到这条草稿。
-3. 准备好第 5 节的两套模型，点「生成转写稿」，等待页面返回。逐段试听校对，点「保存并继续编辑」，再点「发布到街巷回忆」。
+3. 准备好第 5 节列出的模型，点「生成转写稿」，等待页面返回。逐段试听校对，点「保存并继续编辑」，再点「发布到街巷回忆」。
 4. 用未登录的浏览器窗口查看新素材、原稿、搜索结果。点「下架」后，确认素材消失且原来的播放链接不可访问。试用真实访谈时，发布前请确认内容可以公开。
 
 超级管理员可以完成全部操作。分配给普通后台账号时，启用「职员状态」，并在用户或权限组中授予 `street_archive` 下的 `add_recording`、`view_recording`、`change_recording`、`view_segment`、`change_segment` 权限。
@@ -82,6 +82,26 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 ## 5. 模型与 AI 自检
 
 街巷后台用 faster-whisper 生成带时间戳的转写稿。发布时用 BGE 对校对后的文字生成搜索向量。仅使用街巷公开语义搜索时，准备好 [README 中列出的 BGE 文件](../README.md#ai-模型) 即可。
+
+### 启用相邻句检索和重排
+
+要复现新版效果，在项目根目录按下表放好两份额外的文件。仓库忽略 `models/`，换机时也可以从旧电脑复制整个 `models/bge-reranker-base/`。不要覆盖原有 `bge-small-zh-v1.5` 目录。
+
+| 固定版本下载与目标路径 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| [models/bge-reranker-base/tokenizer.json](https://huggingface.co/Xenova/bge-reranker-base/resolve/280bcc27a84e0b898c251e06fddb25171bd9b101/tokenizer.json) | 17098079 | `48564c5c7d3fa64d85d95e65414a542385f88b0f128fd8d4163fd7a57f2be05c` |
+| [models/bge-reranker-base/onnx/model_quantized.onnx](https://huggingface.co/Xenova/bge-reranker-base/resolve/280bcc27a84e0b898c251e06fddb25171bd9b101/onnx/model_quantized.onnx) | 279301077 | `dd98f3e67837d23210a6b7550c08cced4f61845b940ac45be3565840a10f3244` |
+
+~~~powershell
+Get-FileHash -Algorithm SHA256 models/bge-reranker-base/tokenizer.json,models/bge-reranker-base/onnx/model_quantized.onnx
+./.venv/Scripts/python.exe -X utf8 scripts/check_environment.py
+~~~
+
+自检应显示“重排模型通过自检”。只加这个模型无需装新库、迁移或重建向量。用 `stop.bat` 关闭旧服务，再用 `start.bat` 启动。在全部演示录音中搜「谁开车？」应找到 00:15.94 的驾驶室片段，搜「谁开公交车」应无结果。要复测全部问题，按[评测说明](SEARCH_EVALUATION.md#相邻句检索与重排)运行脚本。
+
+默认启用。若在 `.env` 写入 `SEARCH_RERANK_ENABLED=0` 并重启，或本地缺文件，搜索会使用旧版混合检索。运行出错时也会回退，日志可查 `Reranking unavailable`。向量模型另有独立的文字回退。网页能打开不代表重排已启用。
+
+### 初始化片段向量
 
 全新安装、升级旧库或恢复备份后，完成第 4 节的迁移，在项目根目录另开 PowerShell 运行以下命令。
 
@@ -95,11 +115,11 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 
 在仍有完整演示素材的库中，打开[片段搜索页](http://127.0.0.1:8000/search/)，选择「全部录音」，输入「船上的人靠什么信号统一动作？」。确认能找到《河边的端午》00:10.25，并能播放鼓点配合下桨的片段。更多问法见[检索对照表](SEARCH_EVALUATION.md)。
 
-使用 [录音工具](http://127.0.0.1:8000/tools/) 前，按 [README 的模型文件清单](../README.md#ai-模型) 准备 `models/` 下的 faster-whisper 和 BGE 两套模型。服务不联网下载模型。首次试用可上传项目自带的 `samples/morning-market.wav`，转写完成后输入「早市几点出摊？」并播放结果。
+使用 [录音工具](http://127.0.0.1:8000/tools/) 前，按 [README 的模型文件清单](../README.md#ai-模型) 准备 `models/` 下的 faster-whisper、BGE-small 和可选 BGE-Reranker 模型。服务不联网下载模型。首次试用可上传项目自带的 `samples/morning-market.wav`，转写完成后输入「早市几点出摊？」并播放结果。
 
 录音工具用 Django 已有的会话表关联当前浏览器和录音，无需新增迁移。上传的音频与转写、检索数据保存在项目的 `media/recording-tools/`，不会进入 Git，也不会加入 `samples/catalog.json`。结果在 24 小时后不可访问；过期文件在下一次通过文件表单校验的上传时清理。用户也可用工具页的「清除我的录音和转写稿」删除当前结果。
 
-如需单独验证两个模型是否正常，运行：
+下列命令验证转写、向量和可选重排模型。
 
 ~~~powershell
 ./.venv/Scripts/python.exe -X utf8 scripts/check_environment.py
@@ -119,7 +139,7 @@ if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Desti
 
 ### 模型下载慢或报错
 
-README 的模型地址固定到具体版本；网页能打开，不代表大文件也能下载。若出现超时或 502，可用能访问 Hugging Face 的网络重试下表链接，或从旧电脑复制这两个完整模型目录。把文件按 README 中的目录结构放好，再运行 `scripts/check_environment.py`。不要把 HTML 错误页保存成模型文件。
+README 的模型地址固定到具体版本；网页能打开，不代表大文件也能下载。若出现超时或 502，可用能访问 Hugging Face 的网络重试下表链接，或从旧电脑复制需要的完整模型目录。把文件按 README 中的目录结构放好，再运行 `scripts/check_environment.py`。不要把 HTML 错误页保存成模型文件。
 
 | 大文件（官方直链） | 大小（字节） | SHA-256 |
 | --- | ---: | --- |

@@ -9,6 +9,11 @@
     <p class="intro">上传一段中文录音，自动生成带时间的转写稿。用自己的话提问，就能找到可能相关的片段。</p>
   </div>
   {% if error %}<p class="tool-error" role="alert">{{ error }}</p>{% endif %}
+  <section class="tool-steps" aria-label="录音工具使用步骤">
+    <div class="tool-step"><span>01</span><strong>上传录音</strong><small>选择 WAV 文件</small></div>
+    <div class="tool-step"><span>02</span><strong>生成转写</strong><small>得到带时间文字</small></div>
+    <div class="tool-step"><span>03</span><strong>定位片段</strong><small>用问题查找原声</small></div>
+  </section>
   <form class="fragment-form fragment-card" method="post" enctype="multipart/form-data" aria-describedby="upload-help">
     {% csrf_token %}
     {{ form.audio.label_tag }}

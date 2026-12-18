@@ -21,23 +21,71 @@
     </div>
     <div class="feature-grid">
       <article class="feature-card">
+        <span class="feature-number">01</span>
         <p class="feature-label">访客 · 无需登录</p>
         <h3>听录音</h3>
         <p>当前有 {{ recording_count }} 段已发布录音，可按题目选择想听的故事。</p>
         <a href="{% url 'listen' %}">去试听 <span aria-hidden="true">→</span></a>
       </article>
       <article class="feature-card">
+        <span class="feature-number">02</span>
         <p class="feature-label">访客 · 无需登录</p>
         <h3>读录音原稿</h3>
         <p>可以切换素材，读对应的完整原稿。每段文字标着在录音里的时间，也可以回到该录音的试听页。</p>
         <a href="{% url 'transcript' %}">查看原稿 <span aria-hidden="true">→</span></a>
       </article>
       <article class="feature-card">
+        <span class="feature-number">03</span>
         <p class="feature-label">访客 · 无需登录</p>
         <h3>找录音片段</h3>
         <p>可在指定素材或全部录音里搜。问一句「怎么找出自行车漏气的地方？」，找到后就能直接听那一段。</p>
         <a href="{% url 'fragment_search' %}">去找片段 <span aria-hidden="true">→</span></a>
       </article>
+    </div>
+  </section>
+  <section class="archive-overview" aria-labelledby="overview-title">
+    <div class="section-heading">
+      <p class="eyebrow">档案概览 / 当前馆藏</p>
+      <h2 id="overview-title">先看一眼，再决定从哪里开始</h2>
+      <p>这些数字来自当前已发布的街巷素材。每一段录音都被拆成带时间的文字片段，方便阅读、检索和回听。</p>
+    </div>
+    <div class="overview-grid">
+      <div><strong>{{ recording_count }}</strong><span>段公开录音</span></div>
+      <div><strong>{{ segment_count }}</strong><span>个可定位片段</span></div>
+      <div><strong>{{ total_duration }}</strong><span>馆藏总时长</span></div>
+    </div>
+  </section>
+  <section class="archive-catalog" aria-labelledby="catalog-title">
+    <div class="section-heading section-heading-inline">
+      <div>
+        <p class="eyebrow">样音目录 / 已发布</p>
+        <h2 id="catalog-title">从一段具体的记忆开始</h2>
+      </div>
+      <a class="story-link" href="{% url 'listen' %}">查看全部录音 →</a>
+    </div>
+    <div class="catalog-grid">
+      {% for item in recordings|slice:":4" %}
+      <article class="catalog-card">
+        <div class="catalog-index">{{ forloop.counter|stringformat:"02d" }}</div>
+        <div>
+          <p class="catalog-meta">{{ item.theme }} · {{ item.duration_label }}</p>
+          <h3>{{ item.title }}</h3>
+          <p>{{ item.description }}</p>
+          <a class="story-link" href="{% url 'listen' %}?recording={{ item.slug }}">试听这段 →</a>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  <section class="workflow" aria-labelledby="workflow-title">
+    <div class="section-heading">
+      <p class="eyebrow">使用路径 / 三步找到原声</p>
+      <h2 id="workflow-title">从故事到片段</h2>
+    </div>
+    <div class="workflow-grid">
+      <div><span>01</span><h3>选择素材</h3><p>先听完整故事，了解它发生的街巷和人物。</p></div>
+      <div><span>02</span><h3>阅读原稿</h3><p>按时间查看文字，知道每句话在录音中的位置。</p></div>
+      <div><span>03</span><h3>提出问题</h3><p>用自己的话查找片段，再播放原声核对。</p></div>
     </div>
   </section>
   <section class="tool-callout" aria-labelledby="tool-title">
