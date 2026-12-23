@@ -101,6 +101,8 @@ Get-FileHash -Algorithm SHA256 models/bge-reranker-base/tokenizer.json,models/bg
 
 默认启用。若在 `.env` 写入 `SEARCH_RERANK_ENABLED=0` 并重启，或本地缺文件，搜索会使用旧版混合检索。运行出错时也会回退，日志可查 `Reranking unavailable`。向量模型另有独立的文字回退。网页能打开不代表重排已启用。
 
+从 `2d31355` 更新后，无需更换模型、重建索引、安装新依赖或执行新迁移。重启后搜「观众在哪儿看水上竞速？」检查石阶看龙舟的片段；选《广场上的露天电影》搜「小朋友为啥要坐头排？」应先听到占座段。新版普通单句检索、动态门槛和播放位置纠偏随重排一起启用。按[实测说明](SEARCH_QUALITY.md)运行 `./.venv/Scripts/python.exe -B -X utf8 scripts/evaluate_search.py --quality` 可复测当前版本。
+
 ### 初始化片段向量
 
 全新安装、升级旧库或恢复备份后，完成第 4 节的迁移，在项目根目录另开 PowerShell 运行以下命令。

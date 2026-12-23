@@ -22,6 +22,8 @@
 
 公开检索和个人上传共用相邻句检索与主题问法扩展。试搜「谁开车」，播放 00:15.94 左右老许从驾驶室下来的片段。它提供间接线索。对于家庭、工作和居住等问题，程序会生成几种等价问法，再从原句中寻找线索。重排需要额外的本地模型，详见[安装与自检](docs/SETUP.md#5-模型与-ai-自检)和[67 题对照](docs/SEARCH_EVALUATION.md#相邻句检索与重排)。
 
+启用重排后，普通提问会同时比较原稿中的整段和单句。例如「观众在哪儿看水上竞速？」可以找到石阶上看龙舟的片段。整段和重排一致且领先时，系统可以保留部分低于常规门槛的结果。见[换说法、零重字和新题实测](docs/SEARCH_QUALITY.md)。
+
 ## 答辩准备
 
 先看[完整答辩学习手册](docs/DEFENSE_STUDY_GUIDE.md)，它按“网站做什么、为什么改、怎么实现、怎么验证、老师怎么问”解释项目。再看[开场白与三分钟演示](docs/DEFENSE_SEARCH.md)。
@@ -59,7 +61,7 @@
 
 ## AI 模型
 
-首页、管理后台和内置演示可在没有模型的情况下浏览。街巷后台生成转写稿需要 faster-whisper，发布时用 BGE 为转写稿建立语义索引。街巷搜索用 BGE 比较提问和全部候选片段。模型不可用时，页面会提示当前仅按文字查找。使用独立录音工具或运行 AI 自检时同样需要这三套模型。将以下模型文件放入项目根目录的 models 文件夹。模型使用 CPU，无需 CUDA、在线 API 或独立安装 FFmpeg。
+首页、管理后台和内置演示可在没有模型的情况下浏览。街巷后台生成转写稿需要 faster-whisper，发布时用 BGE 为转写稿建立语义索引。街巷搜索用 BGE 比较提问和全部候选片段。模型不可用时，页面会提示当前仅按文字查找。独立录音工具和基础 AI 自检需要转写与向量模型，第三个重排模型可选。将以下模型文件放入项目根目录的 models 文件夹。模型使用 CPU，无需 CUDA、在线 API 或独立安装 FFmpeg。
 
 - [Systran/faster-whisper-base](https://huggingface.co/Systran/faster-whisper-base/tree/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66)：将 config.json、model.bin、tokenizer.json、vocabulary.txt 放入 models/faster-whisper-base/。用于录音转写与时间戳提取。
 - [Xenova/bge-small-zh-v1.5](https://huggingface.co/Xenova/bge-small-zh-v1.5/tree/75c43b069aac4d136ba6bc1122f995fedcfd2781)：将 tokenizer.json 和 onnx/model_quantized.onnx 放入 models/bge-small-zh-v1.5/，保留 onnx 子目录。用于中文语义检索。

@@ -257,59 +257,125 @@ def boundary_text(candidates, index):
     return ending[-1][-64:] + first.group()[:96] if ending else ''
 
 
-def refine(question, query, candidates, scores, vectorize, ranked, evidence):
+def sentence_matches(candidates, order, vectorize, query_vector):
     import numpy as np
 
-    top = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)[:6]
-    original = [candidates[i][1].text for i in top]
-    direct = reranker.pair_scores(question, original)
-    best = max(range(len(top)), key=direct.__getitem__)
-    baseline = [hit for _, _, hit in ranked]
-    if evidence and direct[best] < 3.0:
-        return baseline
+    # 按原稿顺序编码，同一批公开录音换个问题仍能复用向量。个人录音传入的是无缓存函数。
+    rows = []
+    for i in sorted(order[:64]):
+        sentences = re.findall(r'[^。！？!?\n]+[。！？!?]?', candidates[i][1].text)
+        if len(sentences) > 1:
+            rows.extend((i, text) for text in sentences[:4] if len(normalize_query(text)) >= 4)
+    if not rows:
+        return {}
+    vectors = vectorize(tuple(text for _, text in rows))
+    similarities = np.asarray(vectors, dtype=np.float32) @ query_vector
+    best = {}
+    for (i, text), score in zip(rows, similarities, strict=True):
+        if i not in best or score > best[i][0]:
+            best[i] = (float(score), text)
+    return best
 
-    # 自动转写可能把背景和回答切成两个很短的片段。
-    following = next(nearby(candidates, top[best], 1), None)
-    expand = direct[best] >= 0 and scores[top[best]] < MIN_SIMILARITY
+
+def supported_leader(query, part, scores, top, direct, sentences):
+    """弱匹配只在整段和重排都选中同一段，且与其他段有差距时放行。"""
+    if len(top) < 2 or len(query) < 5 or direct[0] < -4:
+        return False
+    i = top[0]
+    margin = direct[0] - max(direct[1:])
+    gap = scores[i] - scores[top[1]]
+    if margin <= 0 or gap < 0.01:
+        return False
+    # 已有同名人、地或其他字面线索时，不能只凭话题相似降低门槛。
+    if bigrams(query) & bigrams(normalize_query(part.text)):
+        return False
+    sentence_score = sentences.get(i, (scores[i], ''))[0]
+    threshold = MIN_SIMILARITY - min(0.04, gap * 0.6 + 0.012 * margin)
+    return scores[i] >= threshold and (sentence_score >= 0.44 or gap >= 0.04)
+
+
+def context_choice(question, query, candidates, scores, vectorize, query_vector, top, best,
+                   direct_score, allow_fallback, sentences):
+    import numpy as np
+
+    # 跨段复查仍限前六段，另补重排看好的弱候选及其下文。
+    top = top[:6]
+    expand = direct_score >= 0 and scores[best] < MIN_SIMILARITY
+    if expand and best not in top:
+        top.append(best)
+    following = next(nearby(candidates, best, 1), None)
     if expand and following and following[0] not in top:
         top.append(following[0])
     windows = [boundary_text(candidates, i) for i in top]
     passages = [window or candidates[i][1].text.split('。')[0] + '。' for i, window in zip(top, windows)]
     vectors = np.asarray(vectorize(tuple(passages)), dtype=np.float32)
-    context = vectors @ embed([QUERY_PREFIX + question, question]).mean(axis=0)
+    context = vectors @ query_vector
     joined = reranker.pair_scores(question, passages)
 
-    chosen = None
-    reason = '上下文线索'
     order = sorted(range(len(top)), key=joined.__getitem__, reverse=True)
     for pos in order if expand else order[:1]:
         gain = context[pos] - scores[top[pos]]
         if not windows[pos] or context[pos] < 0.50 or gain < 0.04 or joined[pos] < 0:
             continue
-        if joined[pos] > direct[best] or (expand and gain >= 0.10 and joined[pos] >= direct[best] - 1):
-            chosen = pos
-            break
-    if chosen is None and direct[best] >= 0 and scores[top[best]] >= 0.45:
-        chosen = best
-        reason = '语义重排'
-    if chosen is None and not ranked and len(top) > 1:
+        if joined[pos] > direct_score or (expand and gain >= 0.10 and joined[pos] >= direct_score - 1):
+            # 前段末句可能已经给出答案，也可能只是提出问题，后者仍要播放下文。
+            if best == top[pos] - 1 and direct_score >= 0:
+                strength, sentence = sentences.get(best, (scores[best], candidates[best][1].text))
+                if (strength >= 0.50 and windows[pos].startswith(sentence[-64:])
+                        and not sentence.rstrip().endswith(('?', '？'))):
+                    return best, max(joined)
+            return top[pos], max(joined)
+    if allow_fallback and len(top) > 1:
         first, second = np.argsort(-context)[:2]
         if (3 <= len(query) <= 4 and windows[first] and scores[top[first]] >= 0.40
-                and context[first] >= 0.38 and (first == best or context[first] - context[second] >= 0.05)):
-            chosen = first
-        elif first == best == 0 and scores[top[best]] >= 0.48 and context[best] >= 0.50:
-            chosen = best
+                and context[first] >= 0.38 and (top[first] == best or context[first] - context[second] >= 0.05)):
+            return top[first], max(joined)
+        if first == 0 and best == top[0] and scores[best] >= 0.48 and context[first] >= 0.50:
+            return best, max(joined)
+    return None, max(joined)
 
-    if chosen is None:
+
+def refine(question, query, candidates, scores, vectorize, ranked, evidence):
+    order = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)
+    query_vector = embed([QUERY_PREFIX + question, question]).mean(axis=0)
+    sentences = sentence_matches(candidates, order, vectorize, query_vector)
+    sentence_order = sorted(sentences, key=lambda i: 0.6 * sentences[i][0] + 0.4 * scores[i], reverse=True)
+    top = order[:6]
+    top.extend(i for i in sentence_order[:3] if i not in top)
+    if not ranked and len(query) >= 5:
+        top = list(dict.fromkeys(top + order[:12]))[:12]
+    direct = reranker.pair_scores(question, [candidates[i][1].text for i in top])
+    best_score = max(direct)
+    best = top[direct.index(best_score)]
+    baseline = [hit for _, _, hit in ranked]
+    if evidence and best_score < 3.0:
+        return baseline
+
+    strong_sentence = sentences.get(best, (0, ''))[0] >= 0.55
+    direct_ok = best_score >= 0 and scores[best] >= (0.40 if strong_sentence else 0.45)
+    index, context_score = context_choice(question, query, candidates, scores, vectorize, query_vector,
+                                          top, best, best_score, not ranked and not direct_ok, sentences)
+    reason = '上下文线索'
+    if index is None and direct_ok:
+        index = best
+        reason = '语义重排'
+    if index is None and not evidence and supported_leader(
+            query, candidates[top[0]][1], scores, top, direct, sentences):
+        index = top[0]
+        reason = '语义互证'
+    if index is None:
         if (ranked and ranked[0][1] in top and scores[top[0]] < 0.55
-                and max(direct + joined) < -2.0):
+                and max(best_score, context_score) < -2.0):
             return []
         return baseline
 
-    index = top[chosen]
     recording, part = candidates[index]
     existing = next((hit for _, i, hit in ranked if i == index), None)
-    primary = existing or Hit(recording, part, reason)
+    strength, sentence = sentences.get(index, (0, ''))
+    if strength >= max(0.50, scores[index] + 0.04) and not (existing and existing.sentence):
+        primary = Hit(recording, part, '单句语义匹配', sentence)
+    else:
+        primary = existing or Hit(recording, part, reason)
     return [primary] + [hit for _, i, hit in ranked if i != index]
 
 

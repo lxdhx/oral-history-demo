@@ -18,7 +18,8 @@ class RerankingTests(SimpleTestCase):
         self.enterContext(patch.object(reranker, 'TOKENIZER', Mock(is_file=lambda: True)))
         self.enterContext(patch.object(search, 'semantic_scores', return_value=[0.58, 0.42]))
         self.enterContext(patch.object(search, 'embed', return_value=np.ones((2, 1))))
-        self.enterContext(patch.object(search, 'encode_parts', return_value=[[0.40], [0.70]]))
+        self.enterContext(patch.object(search, 'encode_parts', side_effect=lambda rows: [
+            [0.70 if row['text'].startswith('大家发现钥匙丢了。小周') else 0.40] for row in rows]))
 
     def ask(self, text='谁捡到了钥匙'):
         hits, text_only = search.search_upload(text, self.parts, [[1.0], [1.0]])
@@ -63,6 +64,47 @@ class RerankingTests(SimpleTestCase):
 
     def test_weak_short_question_needs_corroboration(self):
         with patch.object(search, 'semantic_scores', return_value=[0.44, 0.42]), \
-                patch.object(search, 'encode_parts', return_value=[[0.41], [0.42]]), \
+                patch.object(search, 'encode_parts', side_effect=lambda rows: [[0.41]] * len(rows)), \
                 patch.object(reranker, 'pair_scores', return_value=[-3, -4]):
             self.assertEqual(self.ask('谁捡的？'), [])
+
+    def test_weak_paraphrase_needs_two_models_and_a_lead(self):
+        self.parts[0]['text'] = '村里从井里打水。'
+        self.parts[1]['text'] = '路边种了一棵树。'
+        for scores, direct, expected in [
+            ([0.48, 0.37], [-2.5, -5], [0]),
+            ([0.48, 0.479], [-2.5, -5], []),
+            ([0.48, 0.37], [-3, -2], []),
+            ([0.38, 0.10], [-2, -6], []),
+        ]:
+            with self.subTest(scores=scores, direct=direct), \
+                    patch.object(search, 'semantic_scores', return_value=scores), \
+                    patch.object(reranker, 'pair_scores', side_effect=[direct, [-5, -5]]):
+                self.assertEqual(self.ask('居民靠什么解渴'), expected)
+
+    def test_boundary_does_not_move_an_answer_to_the_next_clip(self):
+        self.parts[1]['text'] = '第二天大家去植树。'
+        strengths = {'大家发现钥匙丢了。': 0.71, '大家发现钥匙丢了。第二天大家去植树。': 0.80}
+        with patch.object(search, 'encode_parts', side_effect=lambda rows: [
+                [strengths.get(row['text'], 0.3)] for row in rows]), \
+                patch.object(reranker, 'pair_scores', side_effect=[[2, -3], [-4, 3]]):
+            self.assertEqual(self.ask('大家丢了什么东西'), [0])
+
+    def test_question_at_end_of_previous_clip_is_not_the_answer(self):
+        self.parts[0]['text'] = '晚饭过后。到底谁捡了钥匙？'
+        self.parts[1]['text'] = '是小周，他在门口捡到的。'
+        with patch.object(search, 'encode_parts', side_effect=lambda rows: [
+                [0.75 if '钥匙' in row['text'] else 0.3] for row in rows]), \
+                patch.object(reranker, 'pair_scores', side_effect=[[2, -3], [-4, 3]]):
+            self.assertEqual(self.ask('捡到钥匙的是谁')[0], 1)
+
+    def test_sentence_recovers_below_top_six_and_keeps_original_highlight(self):
+        texts = [f'周末第{i}次去广场散步。' for i in range(6)] + ['散步后回家了。灯泡烧坏了。']
+        parts = [dict(text=t, start_ms=i * 2000, end_ms=i * 2000 + 1900) for i, t in enumerate(texts)]
+        with patch.object(search, 'semantic_scores', return_value=[0.53] * 6 + [0.43]), \
+                patch.object(search, 'encode_parts', side_effect=lambda rows: [
+                    [0.69 if row['text'] == '灯泡烧坏了。' else 0.31] for row in rows]), \
+                patch.object(reranker, 'pair_scores', side_effect=[[-3] * 6 + [2], [-4] * 7]):
+            hits, _ = search.search_upload('屋里怎么突然黑了', parts, [[1.]] * 7)
+        self.assertEqual(hits[0].fragment.index, 6)
+        self.assertEqual(hits[0].highlighted_text[1], '灯泡烧坏了。')
