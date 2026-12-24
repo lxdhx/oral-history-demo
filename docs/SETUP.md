@@ -152,6 +152,8 @@ README 的模型地址固定到具体版本；网页能打开，不代表大文�
 
 ## 6. 运行自动化测试
 
+从 `f1197bd` 更新到通用问句改写版，无需新模型、依赖、迁移或索引重建。重启服务后，在全部演示录音中搜「给车胎充气的工具在哪儿？」应首先看到修车铺 00:22.68，标注「问句改写」。需要上面的重排模型。用 `./.venv/Scripts/python.exe -B -X utf8 scripts/evaluate_search.py --rewrite` 对比改写前后结果，详见[对照报告](SEARCH_REWRITE.md)。
+
 ~~~powershell
 ./.venv/Scripts/python.exe manage.py test config street_archive --settings=config.settings_test
 ~~~

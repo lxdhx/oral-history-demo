@@ -17,7 +17,7 @@ class RerankingTests(SimpleTestCase):
         self.enterContext(patch.object(reranker, 'WEIGHTS', Mock(is_file=lambda: True)))
         self.enterContext(patch.object(reranker, 'TOKENIZER', Mock(is_file=lambda: True)))
         self.enterContext(patch.object(search, 'semantic_scores', return_value=[0.58, 0.42]))
-        self.enterContext(patch.object(search, 'embed', return_value=np.ones((2, 1))))
+        self.enterContext(patch.object(search, 'embed', side_effect=lambda texts: np.ones((len(texts), 1))))
         self.enterContext(patch.object(search, 'encode_parts', side_effect=lambda rows: [
             [0.70 if row['text'].startswith('大家发现钥匙丢了。小周') else 0.40] for row in rows]))
 
@@ -47,6 +47,39 @@ class RerankingTests(SimpleTestCase):
             with patch.object(reranker.WEIGHTS, 'is_file', return_value=False):
                 self.assertEqual(self.ask(), [0])
             model.assert_not_called()
+
+    def test_rewrite_promotes_one_existing_upload_hit_without_caching_or_duplicates(self):
+        scores = [0.54, 0.51]
+        before = search.temporary_vectors.cache_info()
+        with patch.object(search, 'semantic_scores', return_value=scores), \
+                patch.object(reranker, 'pair_scores', side_effect=[[-1, -1.5], [-4, -4], [2, -2]]) as model:
+            hits, _ = search.search_upload('麻烦帮我找找钥匙是在啥地方捡到的呀', self.parts, [[0.52], [0.60]])
+        self.assertEqual([h.fragment.index for h in hits], [1, 0])
+        self.assertEqual(hits[0].reason, '问句改写')
+        self.assertEqual(hits[0].fragment.start_ms, 3100)
+        self.assertEqual(model.call_args.args[0], '钥匙是在哪里捡到的')
+        self.assertEqual(before, search.temporary_vectors.cache_info())
+
+    def test_rewritten_question_cannot_win_without_original_support(self):
+        with patch.object(reranker, 'pair_scores', return_value=[5, -3]):
+            parts = [(None, search.UploadFragment(i, p['text'], [v], p['start_ms'], p['end_ms']))
+                     for i, (p, v) in enumerate(zip(self.parts, [0.5, 0.99]))]
+            original = [search.Hit(*parts[0], '语义匹配')]
+            self.assertEqual(search.reconsider('谁捡到了啥东西', parts, [0.55, 0.2], search.encode_texts,
+                                               original), original)
+
+    def test_rewrite_failure_keeps_refined_result(self):
+        with patch.object(reranker, 'pair_scores', side_effect=[[0, 0.2], [-4, -4], ToolError('offline')]), \
+                patch.object(search, 'semantic_scores', return_value=[0.55, 0.52]), \
+                self.assertLogs(search.logger, level='WARNING'):
+            self.assertEqual(self.ask('小周捡到了啥'), [1, 0])
+
+    def test_clear_original_result_does_not_trigger_rewrite(self):
+        with patch.object(reranker, 'pair_scores', side_effect=[[0, 3], [-4, -4]]), \
+                patch.object(search, 'semantic_scores', return_value=[0.55, 0.52]), \
+                patch.object(search, 'reconsider') as rewrite:
+            self.assertEqual(self.ask('小周捡到了啥'), [1, 0])
+            rewrite.assert_not_called()
 
     def test_nonfinite_output_falls_back_without_losing_results(self):
         session = Mock()
@@ -79,7 +112,7 @@ class RerankingTests(SimpleTestCase):
         ]:
             with self.subTest(scores=scores, direct=direct), \
                     patch.object(search, 'semantic_scores', return_value=scores), \
-                    patch.object(reranker, 'pair_scores', side_effect=[direct, [-5, -5]]):
+                    patch.object(reranker, 'pair_scores', side_effect=[direct, [-5, -5], [-5, -5]]):
                 self.assertEqual(self.ask('居民靠什么解渴'), expected)
 
     def test_boundary_does_not_move_an_answer_to_the_next_clip(self):

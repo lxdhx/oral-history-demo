@@ -6,7 +6,7 @@ from unicodedata import normalize
 
 from django.conf import settings
 
-from . import query_expansion, reranker
+from . import query_expansion, query_rewrite, reranker
 from .recording_tools import QUERY_PREFIX, ToolError, embed, encode_parts
 
 logger = logging.getLogger(__name__)
@@ -60,13 +60,17 @@ class UploadFragment:
         return format_time(self.start_ms)
 
 
-def semantic_scores(question, fragments, vectorize):
+def fragment_vectors(fragments, vectorize):
     import numpy as np
 
     # 新装或旧库可能还没建索引。按原稿内容缓存，访客请求不写数据库。
     missing = tuple(part.text for part in fragments if not part.vector)
     temporary = iter(vectorize(missing)) if missing else iter(())
-    vectors = np.asarray([part.vector or next(temporary) for part in fragments], dtype=np.float32)
+    return np.asarray([part.vector or next(temporary) for part in fragments], dtype=np.float32)
+
+
+def semantic_scores(question, fragments, vectorize):
+    vectors = fragment_vectors(fragments, vectorize)
     # 同时比较检索指令和用户原句，取两次余弦相似度的平均值。
     queries = embed([QUERY_PREFIX + question, question])
     scores = vectors @ queries.mean(axis=0)
@@ -336,6 +340,7 @@ def context_choice(question, query, candidates, scores, vectorize, query_vector,
 
 
 def refine(question, query, candidates, scores, vectorize, ranked, evidence):
+    """返回原问的排序，以及是否需要用改写复查。"""
     order = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)
     query_vector = embed([QUERY_PREFIX + question, question]).mean(axis=0)
     sentences = sentence_matches(candidates, order, vectorize, query_vector)
@@ -349,12 +354,17 @@ def refine(question, query, candidates, scores, vectorize, ranked, evidence):
     best = top[direct.index(best_score)]
     baseline = [hit for _, _, hit in ranked]
     if evidence and best_score < 3.0:
-        return baseline
+        return baseline, True
 
     strong_sentence = sentences.get(best, (0, ''))[0] >= 0.55
     direct_ok = best_score >= 0 and scores[best] >= (0.40 if strong_sentence else 0.45)
     index, context_score = context_choice(question, query, candidates, scores, vectorize, query_vector,
                                           top, best, best_score, not ranked and not direct_ok, sentences)
+    # 原问已有明确的重排结果或跨段依据时，不能让更宽泛的近义词覆盖它。
+    if index is not None:
+        recheck = context_score < 1 and not direct_ok
+    else:
+        recheck = not direct_ok or (best != top[0] and best_score - direct[0] < 0.4)
     reason = '上下文线索'
     if index is None and direct_ok:
         index = best
@@ -366,8 +376,8 @@ def refine(question, query, candidates, scores, vectorize, ranked, evidence):
     if index is None:
         if (ranked and ranked[0][1] in top and scores[top[0]] < 0.55
                 and max(best_score, context_score) < -2.0):
-            return []
-        return baseline
+            return [], True
+        return baseline, True
 
     recording, part = candidates[index]
     existing = next((hit for _, i, hit in ranked if i == index), None)
@@ -376,8 +386,49 @@ def refine(question, query, candidates, scores, vectorize, ranked, evidence):
         primary = Hit(recording, part, '单句语义匹配', sentence)
     else:
         primary = existing or Hit(recording, part, reason)
-    return [primary] + [hit for _, i, hit in ranked if i != index]
+    return [primary] + [hit for _, i, hit in ranked if i != index], recheck
 
+
+def reconsider(query, candidates, scores, vectorize, hits):
+    if hits and hits[0].sentence:
+        return hits
+    forms = query_rewrite.variants(query)
+    if not forms:
+        return hits
+
+    import numpy as np
+
+    vectors = fragment_vectors([p for _, p in candidates], vectorize)
+    questions = embed([text for form in forms for text in (QUERY_PREFIX + form, form)])
+    alternatives = vectors @ questions.reshape(len(forms), 2, -1).mean(axis=1).T
+    combined = 0.5 * np.asarray(scores) + 0.5 * alternatives.mean(axis=1)
+    pool = np.argsort(-combined, kind='stable')[:4].tolist()
+    current = None
+    if hits:
+        current = next(i for i, (_, p) in enumerate(candidates) if p is hits[0].fragment)
+        if current not in pool:
+            pool.append(current)
+
+    # 仅用最后一种改写做一次小范围重排，原问法也必须支持新片段。
+    direct = reranker.pair_scores(forms[-1], [candidates[i][1].text for i in pool])
+    strength = max(direct)
+    best = pool[direct.index(strength)]
+    if best == current or scores[best] < 0.40 or combined[best] < 0.45:
+        return hits
+    lead = strength - max((d for i, d in zip(pool, direct) if i != best), default=0)
+    if strength < 0 and not (best == pool[0] and combined[best] >= 0.52
+                             and strength >= -2 and lead >= 0.5):
+        return hits
+    if current is not None:
+        consistent = scores[best] > scores[current] and (alternatives[best] > alternatives[current]).all()
+        if lead < 0.4 and not (consistent and lead > 0):
+            return hits
+        if combined[best] < combined[current] - 0.04 and alternatives[best, -1] <= alternatives[current, -1]:
+            return hits
+    recording, part = candidates[best]
+    existing = next((h for h in hits if h.fragment is part), None)
+    primary = Hit(recording, part, '问句改写', existing.sentence if existing else '')
+    return [primary] + [h for h in hits if h.fragment is not part]
 
 
 def find_fragments(question, recordings):
@@ -482,7 +533,10 @@ def rank_fragments(question, candidates, *, vectorize):
             logger.warning('Query expansion unavailable (%s)', type(exc).__name__)
     if enabled and scores is not None and not protected:
         try:
-            hits = refine(question, query, candidates, scores, vectorize, ranked, evidence)[:MAX_RESULTS]
+            refined, recheck = refine(question, query, candidates, scores, vectorize, ranked, evidence)
+            hits = refined[:MAX_RESULTS]
+            if recheck and not topic and not query_expansion.asks_about_someone_else(query):
+                hits = reconsider(query, candidates, scores, vectorize, hits)[:MAX_RESULTS]
         except (ToolError, ImportError, OSError, RuntimeError, ValueError, TypeError) as exc:
             logger.warning('Reranking unavailable (%s)', type(exc).__name__)
     if ranked and ranked[0][1] in gifts:

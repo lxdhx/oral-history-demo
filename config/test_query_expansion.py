@@ -3,8 +3,21 @@ from unittest.mock import patch
 import numpy as np
 from django.test import SimpleTestCase, override_settings
 
-from . import fragment_search as search
+from . import fragment_search as search, query_rewrite
 from .recording_tools import ToolError
+
+
+class RewriteTests(SimpleTestCase):
+    def test_question_keeps_details_and_limits_alternatives(self):
+        self.assertEqual(query_rewrite.variants('请问一下小孩子为啥没参加第3次比赛呢'),
+                         ('孩子为什么没参加第3次比赛',))
+        self.assertEqual(query_rewrite.variants('请问桥梁是由谁修复的'),
+                         ('桥梁是由谁修复的', '桥梁由谁修好'))
+
+    def test_avoids_ambiguous_exclusions_and_keywords(self):
+        for q in ('除了老爸还有谁去', '不要找修车的那段', '小朋友的相片', '谁开车', '去哪里报名'):
+            with self.subTest(q=q):
+                self.assertEqual(query_rewrite.variants(q), ())
 
 
 @override_settings(SEARCH_RERANK_ENABLED=False)
