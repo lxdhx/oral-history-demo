@@ -1,0 +1,96 @@
+from unittest.mock import patch
+
+from django.test import SimpleTestCase, TestCase, override_settings
+
+from . import fragment_search as search
+from .recording_tools import ToolError
+
+
+@override_settings(SEARCH_RERANK_ENABLED=False)
+class UploadEvidenceTests(SimpleTestCase):
+    def ask(self, question, *texts, interval=3000):
+        parts = [dict(text=text, start_ms=i * interval, end_ms=i * interval + 2500)
+                 for i, text in enumerate(texts)]
+        with patch.object(search, 'semantic_scores', return_value=[0.89] * len(parts)):
+            return search.search_upload(question, parts, [[1.0]] * len(parts))[0]
+
+    def test_same_topic_is_not_an_answer(self):
+        for question, sentence in [
+            ('妈妈当护士当了几年？', '妈妈在医院当护士，我那年八岁。'),
+            ('父亲当工人有多少年了？', '爸爸在车间当工人。妈妈在那里干了十二年。'),
+            ('妈妈的工资是多少？', '妈妈的工资没说。爸爸的工资是五千元。'),
+            ('这辆自行车是什么牌子？', '自行车是蓝色的，前面带个车筐。'),
+            ('这把尺子有多长？', '这把尺子用了十年。'),
+            ('工厂几点下班？', '工厂七点上班。'),
+            ('晚会为什么取消？', '晚会为什么取消？'),
+            ('面包店什么时候开门？', '水果店八点开门。'),
+            ('爸爸什么时候退休？', '爸爸还在工作，妈妈去年退休了。'),
+            ('爷爷干木工干了多少年？', '爷爷在1995年干木工。'),
+        ]:
+            with self.subTest(question=question):
+                self.assertFalse(self.ask(question, sentence))
+
+    def test_units_and_sentence_highlight(self):
+        for question, answer in [
+            ('包裹有多重？', '包裹重三公斤。'),
+            ('围巾有多长？', '围巾长1.5米。'),
+            ('这台收音机是什么牌子？', '这台收音机是海棠牌的。'),
+            ('新校服是什么颜色？', '新校服是浅蓝色的。'),
+            ('妈妈做护士做了几年？', '妈妈做了十二年护士。'),
+            ('车间几点下班？', '车间17:30下班。'),
+        ]:
+            with self.subTest(question=question):
+                hits = self.ask(question, '隔壁有三个人。' + answer)
+                self.assertEqual(hits[0].highlighted_text[1], answer)
+                self.assertFalse(hits[0].indirect)
+
+    def test_split_answer_requires_same_recording_and_short_gap(self):
+        texts = ('爸爸刚回到家。', '他晚上八点下班。')
+        q = '爸爸几点下班？'
+        before = search.temporary_vectors.cache_info()
+        self.assertEqual([h.fragment.index for h in self.ask(q, *texts)], [1])
+        self.assertFalse(self.ask(q, *texts, interval=21000))
+        self.assertEqual(before, search.temporary_vectors.cache_info())
+        parts = [search.UploadFragment(i, text, [], i * 3000, i * 3000 + 2500)
+                 for i, text in enumerate(texts)]
+        candidates = [(object(), part) for part in parts]
+        hits = [search.Hit(*candidates[1], '语义匹配')]
+        self.assertFalse(search.verify_hits(q, candidates, hits))
+
+    def test_price_is_not_another_items_price(self):
+        with patch.object(search, 'semantic_scores', side_effect=ToolError('offline')), \
+                self.assertLogs(search.logger, level='WARNING'):
+            parts = [dict(text='茶壶放在架子上，茶杯六元。茶壶十二元。', start_ms=0, end_ms=5000)]
+            hits, fallback = search.search_upload('茶壶多少钱？', parts, [[1.]])
+            self.assertTrue(fallback)
+            self.assertEqual(hits[0].sentence, '茶壶十二元。')
+
+    def test_query_quote_and_unknown_value_are_not_evidence(self):
+        self.assertFalse(self.ask('鞋是什么牌子', '鞋是什么牌子？', '我不知道牌子是什么。'))
+        self.assertTrue(self.ask('鞋子', '鞋子放在柜子里。'))
+        self.assertTrue(self.ask('想听关于几本书的那段', '我买了几本书。'))
+
+
+class EvidencePageTests(TestCase):
+    def search(self, question, recording):
+        def scores(q, parts, vec):
+            return [0.9 if '七点' in p.text or '驾驶室' in p.text else 0.6 for p in parts]
+
+        with patch.object(search, 'semantic_scores', side_effect=scores):
+            return self.client.get('/search/', {'q': question, 'recording': recording})
+
+    def test_empty_and_confirmed_search(self):
+        response = self.search('爸爸买的鞋是什么牌子？', 'alley-phone')
+        self.assertContains(response, '足够的回答依据')
+        self.assertNotContains(response, '<audio')
+        response = self.search('爸爸约好几点来电？', 'alley-phone')
+        self.assertContains(response, '<mark>说好了每个星期天晚上七点来电话。</mark>')
+        self.assertContains(response, '时刻依据')
+        self.assertContains(response, '<audio', count=1)
+
+    def test_clue_has_its_own_label(self):
+        response = self.search('谁开图书车', 'library-cart')
+        self.assertContains(response, '间接线索')
+        self.assertContains(response, '<details')
+        self.assertContains(response, '驾驶室')
+        self.assertNotContains(response, '家庭关系')

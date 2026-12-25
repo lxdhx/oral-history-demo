@@ -1,4 +1,4 @@
 {% with text=match.highlighted_text %}
 <p class="fragment-text">{{ text.0 }}{% if text.1 %}<mark>{{ text.1 }}</mark>{% endif %}{{ text.2 }}</p>
 {% endwith %}
-{% if match.indirect %}<p class="result-note">这段录音提供了家庭关系的间接线索，原话没有明确回答这个问题。</p>{% endif %}
+{% if match.evidence %}<p class="result-note">{{ match.evidence }} · 请对照高亮原句和前后文。</p>{% endif %}

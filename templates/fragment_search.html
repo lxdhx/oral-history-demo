@@ -25,6 +25,7 @@
     {% if selected %}<p class="search-summary">当前范围 · 《{{ selected.title }}》</p>{% else %}<p class="search-summary">当前范围 · 全部已发布录音</p>{% endif %}
     {% if text_only %}<p class="result-note" role="status">语义搜索暂时不可用，当前仅按原文和关键词查找。可以试试录音里出现过的词。</p>{% endif %}
     {% for match in matches %}
+    {% if match.indirect %}<details class="result-note"><summary>间接线索 · 未找到明确回答，展开查看《{{ match.recording.title }}》相关原文</summary>{% endif %}
     <article class="fragment-card">
       <p class="eyebrow">{{ match.recording.title }} · 原录音 {{ match.fragment.time_label }} · {{ match.reason }}</p>
       {% include 'search_excerpt.html' %}
@@ -34,8 +35,9 @@
       </audio>
       <a class="story-link" href="{% url 'transcript' %}?recording={{ match.recording.slug }}#part-{{ match.fragment.slug }}">在原稿中查看</a>
     </article>
+    {% if match.indirect %}</details>{% endif %}
     {% empty %}
-    <p class="result-note">当前搜索范围内没找到相关片段。可以换个说法，或者选择「全部录音」再搜。</p>
+    <p class="result-note">当前搜索范围内没找到相关片段，或原文没有提供足够的回答依据。可以只搜关键词，或者选择「全部录音」再搜。</p>
     {% endfor %}
   </section>
   {% endif %}

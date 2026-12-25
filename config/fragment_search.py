@@ -6,7 +6,8 @@ from unicodedata import normalize
 
 from django.conf import settings
 
-from . import query_expansion, query_rewrite, reranker
+from . import answer_evidence, query_expansion, query_rewrite, reranker
+from .answer_evidence import FAMILY
 from .recording_tools import QUERY_PREFIX, ToolError, embed, encode_parts
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ class Hit:
     reason: str
     sentence: str = ''
     indirect: bool = False
+    evidence: str = ''
 
     @property
     def highlighted_text(self):
@@ -110,10 +112,8 @@ CLUES = {
     '职业': re.compile(
         r'从事|任职|担任|(?:是|当)(?:一名|一个|个|位)|(?:当|做|干)(?!什么|啥)了?[^,，。！？]{2,8}(?:[,，。！？]|$)'
         r'|工作|上班|为生|谋生|开店|经营'),
-    '金额': re.compile(r'[零一二两三四五六七八九十百千万\d]+(?:元|块钱|毛钱|角钱|分钱|块(?=[，。！？]|$))|免费|不收钱|不要钱|没收工钱'),
+    '金额': answer_evidence.MONEY,
 }
-FAMILY = (('父亲', '爸爸', '老爸', '我爸'), ('母亲', '妈妈', '老妈', '我妈'),
-          ('爷爷', '祖父'), ('奶奶', '祖母'), ('外公', '姥爷'), ('外婆', '姥姥'))
 
 
 GIFT_ACTION = re.compile(
@@ -444,6 +444,27 @@ def search_upload(question, parts, vectors):
 
 
 def rank_fragments(question, candidates, *, vectorize):
+    hits, text_only = retrieve(question, candidates, vectorize=vectorize)
+    if not hits:
+        return [], text_only
+    return verify_hits(question, candidates, hits), text_only
+
+
+def verify_hits(question, candidates, hits):
+    request = answer_evidence.parse(normalize_query(question))
+    if not request:
+        return hits
+    positions = {id(part): i for i, (_, part) in enumerate(candidates)}
+
+    def previous(hit):
+        before = next(nearby(candidates, positions[id(hit.fragment)], -1), None)
+        sentences = answer_evidence.SENTENCE.findall(before[1].text[-128:]) if before else []
+        return sentences[-1] if sentences else ''
+
+    return answer_evidence.verify(request, hits, previous)
+
+
+def retrieve(question, candidates, *, vectorize):
     query = normalize_query(question)
     if query.startswith('想听关于') and query.endswith('的那段'):
         query = query.removeprefix('想听关于').removesuffix('的那段')

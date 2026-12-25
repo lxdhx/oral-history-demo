@@ -41,15 +41,17 @@
       {% if text_only %}<p class="result-note" role="status">语义搜索暂时不可用，当前仅按转写文字查找。</p>{% endif %}
       {% for match in results %}
       {% with part=match.fragment %}
+      {% if match.indirect %}<details class="result-note"><summary>间接线索 · 未找到明确回答，展开查看 {{ part.time_label }} 的相关原文</summary>{% endif %}
       <article class="fragment-card">
         <p class="eyebrow">原录音 {{ part.time_label }} · {{ match.reason }}</p>
         {% include 'search_excerpt.html' %}
         <audio controls preload="none" aria-label="播放 {{ part.time_label }} 开始的片段" src="{% url 'tool_clip' token part.index %}"></audio>
         <a class="story-link" href="#part-{{ part.index }}">在转写稿中查看</a>
       </article>
+      {% if match.indirect %}</details>{% endif %}
       {% endwith %}
       {% empty %}
-      <p class="result-note">没找到足够相关的片段。可以换个说法，或者从下方带时间的转写稿里找。</p>
+      <p class="result-note">没找到足够相关的片段，或转写稿没有提供足够的回答依据。可以只搜关键词，或者从下方带时间的转写稿里找。</p>
       {% endfor %}
     </div>
     {% endif %}
