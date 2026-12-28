@@ -3,11 +3,11 @@ from unittest.mock import patch
 import wave
 
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from street_archive.models import Recording, Segment
-from .fragment_search import search_upload, temporary_vectors
+from .fragment_search import request_vectorizer, search_upload, temporary_vectors
 from .recording_tools import ToolError
 
 
@@ -92,6 +92,24 @@ class FragmentSearchTests(TestCase):
     def test_fragment_cannot_be_played_from_the_wrong_recording(self):
         response = self.client.get(reverse('fragment_audio', args=['dragon-boat', 'grain']))
         self.assertEqual(response.status_code, 404)
+
+
+class RequestVectorizerTests(SimpleTestCase):
+    def test_reuses_text_only_inside_one_search_request(self):
+        calls = []
+
+        def vectorize(texts):
+            calls.append(tuple(texts))
+            return [[len(text)] for text in texts]
+
+        cached = request_vectorizer(vectorize)
+        self.assertEqual(cached(('甲句', '甲句', '乙句话')), [[2], [2], [3]])
+        self.assertEqual(cached(('乙句话', '甲句')), [[3], [2]])
+        self.assertEqual(calls, [('甲句', '乙句话')])
+
+        other_request = request_vectorizer(vectorize)
+        other_request(('甲句',))
+        self.assertEqual(calls, [('甲句', '乙句话'), ('甲句',)])
 
 
 class HybridSearchTests(TestCase):

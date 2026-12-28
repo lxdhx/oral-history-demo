@@ -1,4 +1,4 @@
-"""只用录音原句核对具体问法；没识别的开放问题仍走相关片段搜索。"""
+"""用录音原句核对具体问法；只有相关性而没有回答依据的片段会被过滤。"""
 from dataclasses import dataclass, replace
 import re
 from unicodedata import normalize
@@ -15,7 +15,7 @@ CLOCK = rf'(?:{NUMBER}(?:点(?![儿胶水头菜心东西])|时(?:整|半))|\d{{1
 DATE = rf'{WEEK}|{NUMBER}(?:年|月|日|号)|(?:今|明|昨|后|前|第二|隔|那)天|次日|周末'
 SPAN = rf'(?:{NUMBER}个?半?|半个?)(?:年|天|日|周|星期|礼拜|月|小时|钟头|分钟|秒钟?)'
 QUANTITY = r'几|多少'
-UNITS = r'本|册|页|张|个|人|位|名|次|下|根|辆|台|份|句|只|间|条|件|把|枚|排|层|支|颗|趟|家|队|套|双|碗|袋|盒|匹|瓶|棵|种|块|对|所|艘|门|回|头|场|年级'
+UNITS = r'本|册|页|张|个|人|位|名|次|下|根|辆|台|份|句|只|间|条|件|把|枚|排|层|支|颗|趟|家|队|套|双|碗|袋|盒|匹|瓶|棵|种|块|对|所|艘|门|回|头|场|年级|户'
 
 # 先找限定更具体的属性。例如“每分钟收费多少”问的是钱，“做了多少年”问的是时长。
 RULES = (
@@ -51,6 +51,7 @@ class Request:
     query: str
     kind: str
     pattern: re.Pattern | None = None
+    target: str = ''
 
 
 def parse(query):
@@ -59,8 +60,17 @@ def parse(query):
     q = standardize(LEAD.sub('', query)).rstrip('啊呀呢嘛')
     if re.search(r'怎么|如何|怎样|(?<![约说定])好几(?:个|位|本|次|天|年|件)', q):
         return None
-    if not re.search(r'什么|多少|几|哪|谁|多[长大宽高厚重远久]|何时|何年', q):
+    if not re.search(r'什么|多少|几|哪|谁|多[长大宽高厚重远久]|何时|何年|有没有|有无|是否|是不是', q):
         return None
+    # “有没有/是不是”需要原文明确提到所问对象及其状态，不能只因为主题相近就返回。
+    existence = re.search(r'有没有|有无|是否有|是否存在', q)
+    if existence:
+        target = q[existence.end():].rstrip('啊呀呢嘛吗')
+        return Request(q, '存在性', re.compile(r'有|没有|没|无|不见|不存在'), target)
+    relation = re.search(r'是不是', q)
+    if relation:
+        target = q[relation.end():].rstrip('啊呀呢嘛吗')
+        return Request(q, '关系', re.compile(r'是|不是|并非|没有|没|属于|叫|当'), target)
     if '谁' in q and '谁赢' not in q:
         return Request(q, '人物')
     if '为什么' in q or '为了什么' in q:
@@ -72,6 +82,10 @@ def parse(query):
     if unit:
         word = {'册': '[本册]', '本': '[本册]', '人': '[人位名]', '位': '[人位名]', '个': '[个只]'}.get(unit[1], unit[1])
         return Request(q, '数量', re.compile(rf'{NUMBER}{word}'))
+    # 没有说出“几人/几本”等单位时仍记录被询问的对象，避免把同段的另一个数字当答案。
+    quantity = re.search(r'(?:多少|几)([\u4e00-\u9fff]{1,8})', q)
+    if quantity:
+        return Request(q, '数量', re.compile(NUMBER), quantity[1])
     return None
 
 
@@ -81,6 +95,7 @@ EVENTS = (
     r'关门|打烊|闭店', r'开放|开馆', r'退休|退了休', r'辞职|离职|辞掉|辞了职|不干了',
     r'结婚|成家|婚礼|嫁给|娶了', r'还书|归还|还回|还给|还[，。！？]|还$',
     r'来电|打来|来电话|打电话|打了电话|打过来|通电话', r'回到|返回|回家|回城|回去|回县|回市',
+    r'开车|驾驶',
     r'保管|看管|管[一二两三四五六七八九十半了\d]|掌管', r'撕掉|撕走|撕了|撕去',
     r'(?<!裁)缝|加了|加上', r'敲|击鼓', r'每次|一次|一回|最多|限借|只能',
     r'工资|薪水|月薪|年薪', r'学费', r'押金|保证金', r'工钱|手工费|工费', r'房租|租金',
@@ -119,6 +134,32 @@ def compatible(request, text):
         nouns = re.split(r'的|买了?|这个|那[个件部]|\d+|一[个件部]', subject)
         if len(nouns[-1]) >= 2 and not actions(q) and not any(shared_topic(n, text) for n in nouns):
             return False
+    if request.kind == '存在性':
+        target = re.sub(r'^(?:这|那|该|所说的)', '', request.target)
+        target = re.sub(r'(?:有没有|有无|是否有|是否存在)$', '', target)
+        if len(target) < 2 or target not in text:
+            return False
+        # 状态词要和目标出现在同一句或相邻短分句中，避免借用句首“有”回答别的对象。
+        location = text.find(target)
+        window = text[max(0, location - 18):location + len(target) + 18]
+        return bool(request.pattern.search(window))
+    if request.kind == '关系':
+        target = re.sub(r'^(?:这|那|该|所说的)', '', request.target)
+        relation_terms = re.findall(
+            r'父亲|爸爸|母亲|妈妈|爷爷|奶奶|外公|外婆|儿子|女儿|孙子|孙女|夫妻|丈夫|妻子|'
+            r'老板娘|老板|司机|驾驶员|店主|师傅|学徒|邻居|同学|朋友|亲戚|老师|学生|退休',
+            target)
+        if relation_terms:
+            if not any(term in text for term in relation_terms):
+                return False
+        elif len(target) >= 2 and target not in text:
+            return False
+        # 问句里的关系两端至少要在原句中出现一端，避免只凭“是”字命中背景句。
+        subject = request.query.split('是不是', 1)[0].split('是否', 1)[0]
+        subject = re.sub(r'的$|^.*?(?:请问|告诉我)', '', subject)
+        if len(subject) >= 2 and not any(part in text for part in (subject, target)):
+            return False
+        return bool(re.search(r'是|不是|并非|没有|没|属于|叫|当', text))
     if request.kind == '时刻':
         periods = {'上午': (6, 12), '下午': (12, 18), '早上': (5, 10),
                    '晚上': (18, 24), '中午': (11, 14), '凌晨': (0, 6)}
@@ -145,6 +186,8 @@ def compatible(request, text):
     if request.kind == '数量':
         noun = re.search(rf'(?:{QUANTITY})(?:{UNITS})([\u4e00-\u9fff]{{2}})', q)
         if noun and not re.search(r'[了的是来要能就才去在还没]', noun[1]) and noun[1] not in text:
+            return False
+        if request.target and len(request.target) >= 2 and request.target not in text:
             return False
     return True
 
@@ -211,6 +254,8 @@ def narrative(request, hit, previous):
         for sentence in SENTENCE.findall(text):
             if request.pattern.search(sentence) and not UNKNOWN.search(sentence) and shared_topic(q, sentence):
                 return replace(hit, sentence=sentence, evidence='原因线索')
+        # 没有明确因果词时仍可保留可回听的相关叙述，但标为间接线索，
+        # 让页面区分“原文解释”与“只能帮助读者自己判断”。
         return replace(hit, indirect=True)
     for event in PERSON_ACTIONS:
         if re.search(event, q):

@@ -47,6 +47,21 @@ def encode_texts(texts):
 temporary_vectors = lru_cache(maxsize=4)(encode_texts)
 
 
+def request_vectorizer(vectorize):
+    """只在当前搜索请求内复用同一句文字的向量，不跨请求保存内容。"""
+    cache = {}
+
+    def encode(texts):
+        texts = tuple(texts)
+        missing = tuple(dict.fromkeys(text for text in texts if text not in cache))
+        if missing:
+            for text, vector in zip(missing, vectorize(missing), strict=True):
+                cache[text] = vector
+        return [cache[text] for text in texts]
+
+    return encode
+
+
 @dataclass(frozen=True)
 class UploadFragment:
     index: int
@@ -447,11 +462,64 @@ def rank_fragments(question, candidates, *, vectorize):
     hits, text_only = retrieve(question, candidates, vectorize=vectorize)
     if not hits:
         return [], text_only
-    return verify_hits(question, candidates, hits), text_only
-
-
-def verify_hits(question, candidates, hits):
     request = answer_evidence.parse(normalize_query(question))
+    verified = verify_hits(question, candidates, hits, request)
+    if verified or not request or request.kind != '人物':
+        return verified, text_only
+    expanded = expand_relation_context(question, candidates, hits)
+    if not expanded:
+        return [], text_only
+    return verify_hits(question, candidates, expanded, request), text_only
+
+
+RELATION_WORDS = re.compile(
+    r'谁|谁是|哪位|什么人|哪个人|由|为|负责|管理|保管|接听|接待|驾驶|开车|开的|开了|司机|'
+    r'师傅|老师傅|请问|告诉我|想知道|一下|吗|呢|呀|啊')
+
+
+def relation_focus(question):
+    """提取对象词，不绑定某个对象或某种关系。"""
+    normalized = answer_evidence.standardize(question)
+    prefix = re.split(r'谁|哪位|什么人|哪个人', normalized, maxsplit=1)[0]
+    prefix = RELATION_WORDS.sub('', prefix)
+    return normalize_query(prefix)
+
+
+def expand_relation_context(question, candidates, hits):
+    """主题片段没有答案时，补查同录音的邻近片段和同对象片段。"""
+    focus = relation_focus(question)
+    positions = {id(part): index for index, (_, part) in enumerate(candidates)}
+    selected = {id(hit.fragment): hit for hit in hits}
+    indices = []
+
+    for hit in hits:
+        index = positions.get(id(hit.fragment))
+        if index is None:
+            continue
+        indices.extend(other for other, _ in nearby(candidates, index, -1))
+        indices.extend(other for other, _ in nearby(candidates, index, 1))
+
+    if len(focus) >= 2:
+        focus_pairs = bigrams(focus)
+        for index, (_, part) in enumerate(candidates):
+            if id(part) in selected:
+                continue
+            text = normalize_query(part.text)
+            if focus_pairs & bigrams(text):
+                indices.append(index)
+
+    for index in dict.fromkeys(indices):
+        if not 0 <= index < len(candidates):
+            continue
+        recording, part = candidates[index]
+        if id(part) not in selected:
+            selected[id(part)] = Hit(recording, part, '上下文补查')
+
+    return list(selected.values())
+
+
+def verify_hits(question, candidates, hits, request=None):
+    request = request or answer_evidence.parse(normalize_query(question))
     if not request:
         return hits
     positions = {id(part): i for i, (_, part) in enumerate(candidates)}
@@ -465,6 +533,7 @@ def verify_hits(question, candidates, hits):
 
 
 def retrieve(question, candidates, *, vectorize):
+    vectorize = request_vectorizer(vectorize)
     query = normalize_query(question)
     if query.startswith('想听关于') and query.endswith('的那段'):
         query = query.removeprefix('想听关于').removesuffix('的那段')

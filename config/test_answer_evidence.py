@@ -70,6 +70,48 @@ class UploadEvidenceTests(SimpleTestCase):
         self.assertTrue(self.ask('鞋子', '鞋子放在柜子里。'))
         self.assertTrue(self.ask('想听关于几本书的那段', '我买了几本书。'))
 
+    def test_answer_existence_requires_the_requested_object(self):
+        cases = [
+            ('东街一共有多少户人家？', '我小时候住在东街。'),
+            ('端午那天来了多少观众？', '每年一到端午，河边就挤满了人。'),
+            ('老许开车开了几年？', '车一停稳，老许就从驾驶室里跳下来。'),
+            ('图书车司机是不是老许的父亲？', '车一停稳，老许就从驾驶室里跳下来。'),
+            ('方阿姨是不是这部电话的老板娘？', '接电话的是开店的方阿姨。'),
+            ('那间小书屋有没有空调？', '小书屋里摆着三排书架。'),
+        ]
+        for question, sentence in cases:
+            with self.subTest(question=question):
+                self.assertFalse(self.ask(question, sentence))
+
+    def test_boolean_and_relation_questions_need_explicit_evidence(self):
+        self.assertTrue(self.ask('小书屋有没有空调？', '小书屋里没有空调，只有三排书架。'))
+        self.assertTrue(self.ask('老许是不是我的父亲？', '老许是我的父亲，后来负责图书车。'))
+        self.assertFalse(self.ask('老许是不是我的父亲？', '老许从驾驶室里跳下来。'))
+
+    def test_relation_question_expands_to_adjacent_object_context(self):
+        parts = [
+            {'start_ms': 0, 'end_ms': 2500, 'text': '县里有辆绿色的流动图书车，开到我们院子门口。'},
+            {'start_ms': 2500, 'end_ms': 5000, 'text': '车一停稳，老许就从驾驶室里跳下来。'},
+        ]
+        with patch.object(search, 'semantic_scores', return_value=[0.86, 0.31]):
+            hits, _ = search.search_upload('流动图书车是谁开的', parts, [[1.0], [1.0]])
+        self.assertEqual([hit.fragment.index for hit in hits], [1])
+        self.assertTrue(hits[0].indirect)
+        self.assertEqual(hits[0].reason, '上下文补查')
+
+    def test_relation_expansion_stays_inside_the_same_recording(self):
+        parts = [
+            {'start_ms': 0, 'end_ms': 2500, 'text': '县里有辆绿色的流动图书车。'},
+            {'start_ms': 2500, 'end_ms': 5000, 'text': '老许从驾驶室里跳下来。'},
+        ]
+        other = [
+            {'start_ms': 0, 'end_ms': 2500, 'text': '另一辆公交车的司机姓周。'},
+        ]
+        with patch.object(search, 'semantic_scores', return_value=[0.86, 0.31]):
+            hits, _ = search.search_upload('流动图书车是谁开的', parts, [[1.0], [1.0]])
+            self.assertEqual([hit.fragment.index for hit in hits], [1])
+            self.assertTrue(search.search_upload('流动图书车是谁开的', other, [[1.0]])[0] == [])
+
 
 class EvidencePageTests(TestCase):
     def search(self, question, recording):
