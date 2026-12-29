@@ -1,4 +1,5 @@
 """在同一份候选列表上对照开启和关闭证据验证。只读取演示库。"""
+import argparse
 from collections import defaultdict
 
 from evaluate_search import ROOT, Recording, reranker, search
@@ -24,12 +25,37 @@ def report(label, rows):
           '返回非间接片段', sum(any(not slug.startswith('~') for slug in h) for h in negative))
 
 
+def check_boolean(records):
+    by_slug = {r.slug: [r] for r in records}
+    groups = defaultdict(list)
+    for row in (ROOT / 'docs/search_boolean.tsv').read_text(encoding='utf8').splitlines():
+        group, question, target, scope = row.split('\t')
+        if target != '无' and not any(p.slug == target for p in by_slug[scope][0].segments.all()):
+            raise ValueError(f'请核对目标片段：{question}')
+        for mode, pool in [('全库', records), ('单篇', by_slug[scope])]:
+            hits, fallback = search.find_fragments(question, pool)
+            if fallback:
+                raise RuntimeError('向量模型不可用')
+            actual = [('~' if h.indirect else '') + h.fragment.slug for h in hits]
+            print(mode, group, question, target, actual, flush=True)
+            for label in (group, '合计'):
+                groups[mode, label].append((target, actual))
+    for key, rows in groups.items():
+        report(' '.join(key), rows)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--boolean', action='store_true', help='按现行完整检索流程复测 80 道易错题')
+    args = parser.parse_args()
     if not settings.SEARCH_RERANK_ENABLED:
         raise RuntimeError('请开启重排后再运行完整对照')
     records = list(Recording.objects.filter(is_demo=True, status='published').prefetch_related('segments'))
     by_slug = {r.slug: [r] for r in records}
-    reranker.pair_scores('预热', ['测试'])
+    if reranker.pair_scores('预热', ['测试']) is None:
+        raise RuntimeError('重排模型不可用')
+    if args.boolean:
+        return check_boolean(records)
     groups = defaultdict(list)
     for name, group, question, target, scope in cases():
         for mode in ('全库', '单篇', '个人') if scope != '-' else ('全库',):

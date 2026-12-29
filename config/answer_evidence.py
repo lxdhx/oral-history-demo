@@ -15,7 +15,13 @@ CLOCK = rf'(?:{NUMBER}(?:点(?![儿胶水头菜心东西])|时(?:整|半))|\d{{1
 DATE = rf'{WEEK}|{NUMBER}(?:年|月|日|号)|(?:今|明|昨|后|前|第二|隔|那)天|次日|周末'
 SPAN = rf'(?:{NUMBER}个?半?|半个?)(?:年|天|日|周|星期|礼拜|月|小时|钟头|分钟|秒钟?)'
 QUANTITY = r'几|多少'
-UNITS = r'本|册|页|张|个|人|位|名|次|下|根|辆|台|份|句|只|间|条|件|把|枚|排|层|支|颗|趟|家|队|套|双|碗|袋|盒|匹|瓶|棵|种|块|对|所|艘|门|回|头|场|年级|户'
+UNIT_GROUPS = ('本册', '人位名', '次回')
+UNIT_PATTERNS = {unit: f'[{group}]' for group in UNIT_GROUPS for unit in group}
+UNIT_PATTERNS['个'] = '[个只]'
+UNITS = r'年级|[页张下根辆台份句只间条件把枚排层支颗趟家队套双碗袋盒匹瓶棵种块对所艘门头场户道' + ''.join(UNIT_PATTERNS) + ']'
+UNIT_QUESTION = re.compile(rf'(?:{QUANTITY})({UNITS})')
+BOOLEAN = re.compile(r'有没有|有无|是否有|是否存在|是不是')
+COLOR = r'[深浅]?[红橙黄绿青蓝紫白黑灰棕粉褐金银]色'
 
 # 先找限定更具体的属性。例如“每分钟收费多少”问的是钱，“做了多少年”问的是时长。
 RULES = (
@@ -23,7 +29,7 @@ RULES = (
            r'(?:工资|薪水|票价|价格|价钱|收费|押金|房租|工钱|学费|花费|费用|罚款|售价|月薪).{0,5}多少', MONEY),
     ('品牌', r'(?:什么|哪|哪个|哪种|哪家)(?:牌子|品牌)|(?:品牌|牌子)(?:是|叫)?什么|什么牌的',
      r'(?:品牌|牌子)(?:叫|是|为)\w+|\w{2,10}牌(?:的|[，。,]|$)|牌叫\w+'),
-    ('颜色', r'什么颜?色|哪种颜?色|颜色是什么', r'[红橙黄绿青蓝紫白黑灰棕粉褐金银]色|[红黄绿蓝紫白黑灰]的'),
+    ('颜色', r'什么颜?色|哪种颜?色|颜色是什么', rf'{COLOR}|[红黄绿蓝紫白黑灰]的'),
     ('号码', r'(?:号码|车牌号|编号|电话号|手机号)(?:是|为)?(?:多少|什么|几号)', r'[A-Za-z]?\d{3,}|[零一二三四五六七八九]{4,}'),
     ('年龄', r'几岁|多少岁|多大年纪|多大年龄|哪年多大|那年多大', rf'{NUMBER}周?岁'),
     ('温度', r'(?:温度|气温).{0,5}(?:多少|多高|几度)|多少度', rf'{NUMBER}(?:摄氏)?[度℃]'),
@@ -52,6 +58,8 @@ class Request:
     kind: str
     pattern: re.Pattern | None = None
     target: str = ''
+    subject: str = ''
+    count_with_action: bool = False
 
 
 def parse(query):
@@ -62,15 +70,12 @@ def parse(query):
         return None
     if not re.search(r'什么|多少|几|哪|谁|多[长大宽高厚重远久]|何时|何年|有没有|有无|是否|是不是', q):
         return None
-    # “有没有/是不是”需要原文明确提到所问对象及其状态，不能只因为主题相近就返回。
-    existence = re.search(r'有没有|有无|是否有|是否存在', q)
-    if existence:
-        target = q[existence.end():].rstrip('啊呀呢嘛吗')
-        return Request(q, '存在性', re.compile(r'有|没有|没|无|不见|不存在'), target)
-    relation = re.search(r'是不是', q)
-    if relation:
-        target = q[relation.end():].rstrip('啊呀呢嘛吗')
-        return Request(q, '关系', re.compile(r'是|不是|并非|没有|没|属于|叫|当'), target)
+    boolean = BOOLEAN.search(q)
+    if boolean:
+        kind = '关系' if boolean[0] == '是不是' else '存在性'
+        subject = re.sub(r'^(?:这|那|该)(?:个|件|部|辆|把|间|位)?', '', q[:boolean.start()])
+        target = re.sub(r'^(?:这|那|该|所说的)', '', q[boolean.end():].rstrip('啊呀呢嘛吗'))
+        return Request(q, kind, target=target, subject=subject)
     if '谁' in q and '谁赢' not in q:
         return Request(q, '人物')
     if '为什么' in q or '为了什么' in q:
@@ -78,9 +83,19 @@ def parse(query):
     for kind, ask, answer in RULES:
         if re.search(ask, q):
             return Request(q, kind, re.compile(answer))
-    unit = re.search(rf'(?:{QUANTITY})({UNITS})', q)
+    unit = UNIT_QUESTION.search(q)
     if unit:
-        word = {'册': '[本册]', '本': '[本册]', '人': '[人位名]', '位': '[人位名]', '个': '[个只]'}.get(unit[1], unit[1])
+        word = UNIT_PATTERNS.get(unit[1], unit[1])
+        if unit[1] in '次回道':
+            # “查了几次票”里的单字宾语也要跟在数词后，不能借用同句的其他次数。
+            obj = re.match(r'[^了的是来要能就才去在还没啊吗呢后以]{1,2}', q[unit.end():])
+            if obj:
+                word += rf'(?={re.escape(obj[0])})'
+            if unit[1] in '次回' and obj:
+                verb = q[:unit.start()].rstrip('了过')[-1:]
+                if verb and verb not in '共总有是':
+                    return Request(q, '数量', re.compile(rf'{re.escape(verb)}[了过]?{NUMBER}{word}'),
+                                   count_with_action=True)
         return Request(q, '数量', re.compile(rf'{NUMBER}{word}'))
     # 没有说出“几人/几本”等单位时仍记录被询问的对象，避免把同段的另一个数字当答案。
     quantity = re.search(r'(?:多少|几)([\u4e00-\u9fff]{1,8})', q)
@@ -124,6 +139,66 @@ def related(q, text):
     return True
 
 
+def existence_supported(target, clause):
+    if len(target) < 2:
+        return False
+    # 只接受与目标相连的状态。“有照片”不能证明“带了照片”。
+    if re.search(rf'(?:有|没|无|不曾|未曾|未){target}|{target}(?:了|没有|不见|不存在)', clause):
+        return True
+    if re.search(rf'有{NUMBER}(?:{UNITS}){target}', clause):
+        return True
+    verb, obj = target[0], target[1:]
+    if re.search(rf'{verb}[了过着]{obj}', clause):
+        return True
+    # “让我碰工具”也可说成“连工具都没让我碰”。
+    moved = re.fullmatch(r'((?:让|叫|准|允许)[我你他她们]{1,2}.)(.{2,})', target)
+    if moved and re.search(rf'{moved[2]}(?:都|也)?(?:没|不|没有)?{moved[1]}', clause):
+        return True
+    # 带定语的宾语可提前，如“收修车的费用”→“修车没收费用”。
+    modified = re.fullmatch(r'(.)(.{2,})的(.{2,})', target)
+    if modified:
+        action, detail, noun = modified.groups()
+        return detail[-2:] in clause and bool(re.search(rf'(?:没|没有|已|不){action}{noun}|{action}[了过]{noun}', clause))
+    return False
+
+
+def relation_supported(subject, target, clause, lead):
+    if not subject or not target:
+        return False
+    # 属性值可能恰好反驳问题，核对的是属性与主体的关系。
+    if re.fullmatch(rf'{COLOR}的?', target):
+        return bool(re.search(rf'{COLOR}的?{subject}|{subject}(?:的颜色)?(?:是|不是|为|呈){COLOR}', clause))
+    role = re.fullmatch(r'(?:负责)?(.{2,})的人', target)
+    if role:
+        action = role[1]
+        return bool(re.search(rf'{action}的是.{{0,8}}{subject}|{subject}(?:是|不是)?(?:负责)?{action}', clause))
+    period = re.fullmatch(rf'{SPAN}(?:就)?(?:得|要|必须|需)?(.+)', target)
+    if period:
+        # “借来的书……隔两星期还”：只继承同一句紧邻分句里的对象。
+        focus = re.sub(r'^.*?的', '', subject)
+        return bool(focus and focus in lead + clause and re.search(
+            rf'{SPAN}(?:就)?(?:得|要|必须|需)?{period[1]}', clause))
+    return bool(re.search(rf'{subject}(?:并非|属于|叫|当|(?:并不|不)?是){target}', clause))
+
+
+def boolean_supported(request, core):
+    subject, target = request.subject, request.target
+    lead = ''
+    for clause in core.split(','):
+        if re.search(r'如果|假如|要是|可能|也许|据说|猜测|是否|有没有|是不是', clause):
+            lead = ''
+            continue
+        if request.kind == '存在性':
+            if (existence_supported(target, clause) and related(subject, lead + clause)
+                    and (not subject or subject in clause or shared_topic(subject, lead + clause)
+                         or any(name in subject for group in FAMILY for name in group))):
+                return True
+        elif relation_supported(subject, target, clause, lead):
+            return True
+        lead = clause
+    return False
+
+
 def compatible(request, text):
     q = request.query
     if not related(q, text):
@@ -134,32 +209,6 @@ def compatible(request, text):
         nouns = re.split(r'的|买了?|这个|那[个件部]|\d+|一[个件部]', subject)
         if len(nouns[-1]) >= 2 and not actions(q) and not any(shared_topic(n, text) for n in nouns):
             return False
-    if request.kind == '存在性':
-        target = re.sub(r'^(?:这|那|该|所说的)', '', request.target)
-        target = re.sub(r'(?:有没有|有无|是否有|是否存在)$', '', target)
-        if len(target) < 2 or target not in text:
-            return False
-        # 状态词要和目标出现在同一句或相邻短分句中，避免借用句首“有”回答别的对象。
-        location = text.find(target)
-        window = text[max(0, location - 18):location + len(target) + 18]
-        return bool(request.pattern.search(window))
-    if request.kind == '关系':
-        target = re.sub(r'^(?:这|那|该|所说的)', '', request.target)
-        relation_terms = re.findall(
-            r'父亲|爸爸|母亲|妈妈|爷爷|奶奶|外公|外婆|儿子|女儿|孙子|孙女|夫妻|丈夫|妻子|'
-            r'老板娘|老板|司机|驾驶员|店主|师傅|学徒|邻居|同学|朋友|亲戚|老师|学生|退休',
-            target)
-        if relation_terms:
-            if not any(term in text for term in relation_terms):
-                return False
-        elif len(target) >= 2 and target not in text:
-            return False
-        # 问句里的关系两端至少要在原句中出现一端，避免只凭“是”字命中背景句。
-        subject = request.query.split('是不是', 1)[0].split('是否', 1)[0]
-        subject = re.sub(r'的$|^.*?(?:请问|告诉我)', '', subject)
-        if len(subject) >= 2 and not any(part in text for part in (subject, target)):
-            return False
-        return bool(re.search(r'是|不是|并非|没有|没|属于|叫|当', text))
     if request.kind == '时刻':
         periods = {'上午': (6, 12), '下午': (12, 18), '早上': (5, 10),
                    '晚上': (18, 24), '中午': (11, 14), '凌晨': (0, 6)}
@@ -187,7 +236,7 @@ def compatible(request, text):
         noun = re.search(rf'(?:{QUANTITY})(?:{UNITS})([\u4e00-\u9fff]{{2}})', q)
         if noun and not re.search(r'[了的是来要能就才去在还没]', noun[1]) and noun[1] not in text:
             return False
-        if request.target and len(request.target) >= 2 and request.target not in text:
+        if len(request.target) >= 2 and request.target not in text:
             return False
     return True
 
@@ -204,8 +253,12 @@ def shared_topic(q, text):
 def supports(request, core, previous):
     if UNKNOWN.search(core) or re.search(r'多少钱|什么牌|几岁|几点|多少年', core):
         return False
+    if request.kind in ('存在性', '关系'):
+        return boolean_supported(request, core)
     q = request.query
-    if (request.kind == '数量' and len(q) > 3 and not actions(q)
+    # 数字夹在动词和宾语之间时，“查几次票”和“查了三回票”没有连续重合的双字。
+    if (request.kind == '数量' and not request.count_with_action
+            and len(q) > 3 and not actions(q)
             and not shared_topic(q, core) and not shared_topic(q, previous)):
         return False
     for match in request.pattern.finditer(core):

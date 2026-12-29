@@ -88,6 +88,54 @@ class UploadEvidenceTests(SimpleTestCase):
         self.assertTrue(self.ask('老许是不是我的父亲？', '老许是我的父亲，后来负责图书车。'))
         self.assertFalse(self.ask('老许是不是我的父亲？', '老许从驾驶室里跳下来。'))
 
+    def test_yes_no_accepts_explicit_actions_and_reordered_objects(self):
+        for question, sentence in [
+            ('第一次报名有没有带证件？', '头一回报名，我没带证件。'),
+            ('工厂有没有停水？', '昨天工厂停了水。'),
+            ('有没有停水？', '昨天停水了。'),
+            ('礼堂有没有风扇？', '礼堂里有两台风扇。'),
+            ('老师有没有让我用电脑？', '老师连电脑都没让我用。'),
+            ('我有没有收修车的费用？', '那次修车我没收费用。'),
+            ('小陈是不是负责登记的人？', '登记的是值班的小陈。'),
+            ('借来的相机是不是一天就得还？', '每人能借一台相机，隔三天还。'),
+        ]:
+            with self.subTest(question=question):
+                self.assertEqual(self.ask(question, sentence)[0].sentence, sentence)
+
+    def test_attributes_can_contradict_the_question_but_must_describe_the_subject(self):
+        answer = '桌上有一只蓝色的闹钟。'
+        for color in ('蓝色', '红色'):
+            hits = self.ask(f'闹钟是不是{color}的？', '桌上有个红色的杯子。' + answer)
+            self.assertEqual(hits[0].highlighted_text[1], answer)
+
+    def test_boolean_requires_a_statement_about_the_requested_subject(self):
+        for question, sentence in [
+            ('学校有没有停水？', '隔壁工厂停了水。'),
+            ('学校有没有停水？', '如果学校停了水，大家就回家。'),
+            ('我有没有带证件？', '我有证件，但没带钱包。'),
+            ('我有没有带证件？', '小陈带了证件。'),
+            ('小陈是不是负责登记的人？', '小陈说登记的是小李。'),
+            ('闹钟是不是红色的？', '红色的杯子旁边摆着闹钟。'),
+            ('小李是不是老师？', '小李的父亲是老师。'),
+            ('借来的相机是不是一天就得还？', '相机用了三天。'),
+        ]:
+            with self.subTest(question=question):
+                self.assertFalse(self.ask(question, sentence))
+
+    def test_equivalent_counters_preserve_action_and_object(self):
+        for question, sentence in [
+            ('上山时换了几回车？', '上山时换了两次车。'),
+            ('进站查了几次票？', '进站查了三回票。'),
+            ('查几次票？', '查了三回票。'),
+            ('进门要经过几道闸机才能上车？', '进门要经过两道闸机。'),
+            ('参观队伍有几名老师？', '参观队伍有三位老师。'),
+        ]:
+            with self.subTest(question=question):
+                self.assertEqual(self.ask(question, sentence)[0].sentence, sentence)
+        self.assertFalse(self.ask('进站查了几次票？', '进站买了两回票。'))
+        self.assertFalse(self.ask('进站查了几次票？', '进站查了两回证件。'))
+        self.assertFalse(self.ask('进门要经过几道闸机？', '进门要经过两道门。'))
+
     def test_relation_question_expands_to_adjacent_object_context(self):
         parts = [
             {'start_ms': 0, 'end_ms': 2500, 'text': '县里有辆绿色的流动图书车，开到我们院子门口。'},
