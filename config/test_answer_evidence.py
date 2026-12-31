@@ -136,6 +136,39 @@ class UploadEvidenceTests(SimpleTestCase):
         self.assertFalse(self.ask('进站查了几次票？', '进站查了两回证件。'))
         self.assertFalse(self.ask('进门要经过几道闸机？', '进门要经过两道门。'))
 
+    def test_sentence_final_ma_questions_use_relation_evidence(self):
+        cases = [
+            ('小卖部里的电话是夹在两个玻璃罐之间吗？',
+             '电话就夹在两个罐子中间。'),
+            ('侦探故事缺的是最后四页吗？',
+             '最后四页叫人撕走了，连个纸角都没留下。'),
+            ('爸爸是不是在本地做木工？',
+             '我爸爸在外地的工地上做木工。'),
+            ('这张留言是不是方奶奶写的？',
+             '字是巷口卖糖的方奶奶写的。'),
+            ('深色布是不是用蓝色划粉？',
+             '深色布用白的，浅色布用蓝的。'),
+            ('修补袖口时是不是把里面翻到外面？',
+             '我把里外翻了个面，沿着原来的针脚重新缝了一圈。'),
+            ('书屋钥匙是不是大家轮流保管？',
+             '大家商量好，一家管一个星期。'),
+            ('粮站后来是不是改成了药店？',
+             '后来，粮站改成了一家书店。'),
+        ]
+        for question, sentence in cases:
+            with self.subTest(question=question):
+                hits = self.ask(question, sentence)
+                self.assertEqual(hits[0].sentence, sentence)
+
+    def test_boolean_does_not_promote_assumptions_or_related_roles(self):
+        for question, sentence in [
+            ('学校有没有停水？', '如果学校停了水，大家就回家。'),
+            ('小花猫是不是孩子们一开始猜的动物？', '孩子们猜仓库里有一头大象。'),
+            ('小李是不是老师？', '小李的父亲是老师。'),
+        ]:
+            with self.subTest(question=question):
+                self.assertFalse(self.ask(question, sentence))
+
     def test_relation_question_expands_to_adjacent_object_context(self):
         parts = [
             {'start_ms': 0, 'end_ms': 2500, 'text': '县里有辆绿色的流动图书车，开到我们院子门口。'},

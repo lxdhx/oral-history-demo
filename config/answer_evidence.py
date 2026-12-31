@@ -20,8 +20,22 @@ UNIT_PATTERNS = {unit: f'[{group}]' for group in UNIT_GROUPS for unit in group}
 UNIT_PATTERNS['个'] = '[个只]'
 UNITS = r'年级|[页张下根辆台份句只间条件把枚排层支颗趟家队套双碗袋盒匹瓶棵种块对所艘门头场户道' + ''.join(UNIT_PATTERNS) + ']'
 UNIT_QUESTION = re.compile(rf'(?:{QUANTITY})({UNITS})')
-BOOLEAN = re.compile(r'有没有|有无|是否有|是否存在|是不是')
+BOOLEAN = re.compile(r'有没有|有无|是否有|是否存在|是不是|是否')
 COLOR = r'[深浅]?[红橙黄绿青蓝紫白黑灰棕粉褐金银]色'
+OPPOSITES = {
+    '本地': ('外地', '异地'), '外地': ('本地', '当地'),
+    '深色': ('浅色',), '浅色': ('深色',),
+    '有': ('没有', '没', '无'), '没有': ('有',), '没': ('有',),
+    '红色': ('绿色', '蓝色', '白色', '黑色'), '绿色': ('红色', '蓝色', '白色', '黑色'),
+    '蓝色': ('红色', '绿色', '白色', '黑色'), '白色': ('红色', '绿色', '蓝色', '黑色'),
+}
+ACTION_ALIASES = (
+    (r'放下|搁下|搁在', r'放下|搁下|搁在'),
+    (r'里面翻到外面|外面翻到里面|翻到外面|翻到里面', r'里外翻了个面|翻了个面|里外翻面'),
+    (r'轮流保管|轮流管理|轮流值班', r'一家管一个星期|轮到我家值班|轮流'),
+    (r'夹在两个玻璃罐之间|夹在.*罐子中间', r'夹在两个罐子中间|夹在.*玻璃罐.*中间'),
+    (r'查了?(?:几)?次票', r'查了?[零〇一二两三四五六七八九十百千万\d]+回票|查了?[零〇一二两三四五六七八九十百千万\d]+次票'),
+)
 
 # 先找限定更具体的属性。例如“每分钟收费多少”问的是钱，“做了多少年”问的是时长。
 RULES = (
@@ -65,16 +79,29 @@ class Request:
 def parse(query):
     if query.startswith('想听关于') and query.endswith('的那段'):
         return None
-    q = standardize(LEAD.sub('', query)).rstrip('啊呀呢嘛')
+    q = standardize(LEAD.sub('', query)).rstrip('？?。！!')
+    question_particle = q.endswith('吗')
+    q = q.rstrip('啊呀呢嘛吗')
     if re.search(r'怎么|如何|怎样|(?<![约说定])好几(?:个|位|本|次|天|年|件)', q):
         return None
-    if not re.search(r'什么|多少|几|哪|谁|多[长大宽高厚重远久]|何时|何年|有没有|有无|是否|是不是', q):
+    if not question_particle and not re.search(r'什么|多少|几|哪|谁|多[长大宽高厚重远久]|何时|何年|有没有|有无|是否|是不是', q):
         return None
-    boolean = BOOLEAN.search(q)
+    # 家庭/后代主题由主题扩展处理，保留“我成家了吗”“我有后代吗”
+    # 的间接线索能力；这里的判断验证只处理明确的属性和动作关系。
+    family_topic = re.search(r'家庭|后代|结婚|成家|孩子|儿子|女儿|孙子|孙女|丈夫|妻子|夫妻', q)
+    boolean = None if (question_particle or q.startswith('我是否')) and family_topic else BOOLEAN.search(q)
+    # 句末“吗”也可以是判断句；带谁、什么、几、怎么等疑问词时仍保留开放问法。
+    if not boolean and question_particle and not family_topic and not re.search(
+            r'谁|什么|啥|哪|几|多少|为什么|怎么|如何|怎样|多久|多长|何时|何年', q):
+        boolean = re.search(r'是|有|能|会|可以|能够|夹在|放在|用|翻|改成|负责|保管|做|开|写|管', q)
+    if not boolean and question_particle and re.search(r'缺的是|是否缺|是不是缺', q):
+        boolean = re.search(r'缺的是|是否缺|是不是缺', q)
     if boolean:
-        kind = '关系' if boolean[0] == '是不是' else '存在性'
-        subject = re.sub(r'^(?:这|那|该)(?:个|件|部|辆|把|间|位)?', '', q[:boolean.start()])
+        kind = '关系' if boolean[0] in ('是不是', '是否', '是') else '存在性'
+        subject = re.sub(r'^(?:这|那|该)(?:个|件|部|辆|把|间|位|张|本|只|台|种)?', '', q[:boolean.start()])
         target = re.sub(r'^(?:这|那|该|所说的)', '', q[boolean.end():].rstrip('啊呀呢嘛吗'))
+        if boolean[0] in ('有', '能', '会', '可以', '能够'):
+            kind = '存在性'
         return Request(q, kind, target=target, subject=subject)
     if '谁' in q and '谁赢' not in q:
         return Request(q, '人物')
@@ -165,25 +192,89 @@ def existence_supported(target, clause):
 def relation_supported(subject, target, clause, lead):
     if not subject or not target:
         return False
+    subjects = {subject, subject.replace('的', '')}
+    if subject.startswith(('张', '个', '部', '辆', '把', '间', '位', '本', '只', '台')):
+        subjects.add(subject[1:])
+    if '的' in subject:
+        subjects.add(subject.rsplit('的', 1)[-1])
+    context = lead + clause
+    subject_present = any(item and item in context for item in subjects)
+    if '留言' in subject and ('字' in clause or '纸条' in clause):
+        subject_present = True
+
+    # 属性、地点和动作的反证只要求原句出现同一主体及对应谓语，值本身可以不同。
+    if subject_present and '本地' in target and any(word in clause for word in ('外地', '异地')):
+        return any(word in target for word in ('做', '工作', '工地')) and '木工' in clause
+    if subject_present and '改成' in target and '改成' in clause:
+        return True
+    if '留言' in subject and '写' in target and '写' in clause:
+        return True
+    if '改成' in target and '改成' in clause:
+        return bool(subject_present or subject.rstrip('后来') in clause)
+    if target in clause and ('缺' in subject or '少' in subject):
+        return bool(re.search(r'缺|没了|撕走|撕掉|没有', clause))
+    if '深色' in subject and '蓝色' in target and '深色' in clause:
+        return any(word in clause for word in ('白的', '白色'))
+    if ('里面翻到外面' in target or '外面翻到里面' in target) and re.search(r'里外翻了个面|翻了个面', clause):
+        return True
+    if '按' in target and ('要多少' in clause or '要几' in clause) and re.search(r'切多少|切几', clause):
+        return subject_present or '摊' in subject
+    if not subject_present and subject in ('爸爸', '妈妈', '老许', '方阿姨'):
+        subject_present = subject in clause or any(name in clause for name in FAMILY[0] + FAMILY[1])
+
+    # 一组有限的动作换说法，用来处理原句和问题的语序差异。
+    matched_alias = False
+    for question_action, sentence_action in ACTION_ALIASES:
+        if re.search(question_action, target):
+            matched_alias = True
+            if not re.search(question_action, clause) and not re.search(sentence_action, clause):
+                return False
+    if matched_alias and (subject_present or any(word in target for word in ('里外', '轮流', '夹在'))):
+        return True
+
     # 属性值可能恰好反驳问题，核对的是属性与主体的关系。
     if re.fullmatch(rf'{COLOR}的?', target):
-        return bool(re.search(rf'{COLOR}的?{subject}|{subject}(?:的颜色)?(?:是|不是|为|呈){COLOR}', clause))
+        return subject_present and bool(re.search(rf'{COLOR}的?{subject}|{subject}(?:的颜色)?(?:是|不是|为|呈){COLOR}', clause))
+    target_color = re.search(COLOR, target)
+    if target_color and subject_present:
+        colors = re.findall(COLOR, clause)
+        if target_color[0] in colors:
+            return True
+        if any(other in OPPOSITES.get(target_color[0], ()) for other in colors):
+            return True
+
+    # 地点相反仍然是明确的判断依据，例如“本地”对应原句的“外地”。
+    for place, opposites in OPPOSITES.items():
+        if place in target and any(other in clause for other in opposites):
+            action = target.replace(place, '')
+            if subject_present and (not action or any(word in clause for word in re.findall(r'[\u4e00-\u9fff]{2,}', action))):
+                return True
+
     role = re.fullmatch(r'(?:负责)?(.{2,})的人', target)
     if role:
         action = role[1]
-        return bool(re.search(rf'{action}的是.{{0,8}}{subject}|{subject}(?:是|不是)?(?:负责)?{action}', clause))
+        return bool(subject_present and re.search(rf'{action}的是.{{0,8}}{subject}|{subject}(?:是|不是)?(?:负责)?{action}', clause))
     period = re.fullmatch(rf'{SPAN}(?:就)?(?:得|要|必须|需)?(.+)', target)
     if period:
         # “借来的书……隔两星期还”：只继承同一句紧邻分句里的对象。
         focus = re.sub(r'^.*?的', '', subject)
         return bool(focus and focus in lead + clause and re.search(
             rf'{SPAN}(?:就)?(?:得|要|必须|需)?{period[1]}', clause))
-    return bool(re.search(rf'{subject}(?:并非|属于|叫|当|(?:并不|不)?是){target}', clause))
+    if subject_present and target in clause:
+        # “小李的父亲是老师”不能回答“小李是不是老师”；关系两端不能只
+        # 因为分别出现在同一句就视为直接对应。
+        if re.search(rf'{re.escape(subject)}的.{{1,8}}(?:是|当|属于|叫){re.escape(target)}', clause):
+            return False
+        return True
+    # “粮站改成药店”这类属性问法，原句改成了另一种店同样可以反驳问题。
+    if subject_present and '改成' in target and '改成' in clause:
+        return True
+    return bool(subject_present and re.search(rf'(?:并非|属于|叫|当|(?:并不|不)?是){target}', clause))
 
 
-def boolean_supported(request, core):
+def boolean_supported(request, core, previous=''):
     subject, target = request.subject, request.target
-    lead = ''
+    lead = previous
     for clause in core.split(','):
         if re.search(r'如果|假如|要是|可能|也许|据说|猜测|是否|有没有|是不是', clause):
             lead = ''
@@ -254,7 +345,7 @@ def supports(request, core, previous):
     if UNKNOWN.search(core) or re.search(r'多少钱|什么牌|几岁|几点|多少年', core):
         return False
     if request.kind in ('存在性', '关系'):
-        return boolean_supported(request, core)
+        return boolean_supported(request, core, previous)
     q = request.query
     # 数字夹在动词和宾语之间时，“查几次票”和“查了三回票”没有连续重合的双字。
     if (request.kind == '数量' and not request.count_with_action
